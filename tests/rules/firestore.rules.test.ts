@@ -289,3 +289,27 @@ describe('fridge', () => {
     await assertFails(getDocs(collection(as('chen'), `households/${H}/fridge`)));
   });
 });
+
+describe('eating in', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `households/${H}/meals/curry`), {
+        date: '2026-12-20', slot: 'dinner', title: 'Curry', cookId: null, ingredients: [], createdBy: 'asha', createdAt: Timestamp.now(),
+      });
+    });
+  });
+
+  it('you can say whether you are in or out, only for yourself', async () => {
+    const ref = doc(as('ben'), `households/${H}/meals/curry`);
+    await assertSucceeds(updateDoc(ref, { 'rsvps.ben': 'in' }));
+    await assertSucceeds(updateDoc(ref, { 'rsvps.ben': 'out' }));
+    await assertFails(updateDoc(ref, { 'rsvps.asha': 'out' }));
+    await assertFails(updateDoc(ref, { 'rsvps.ben': 'maybe' }));
+    await assertFails(updateDoc(doc(as('chen'), `households/${H}/meals/curry`), { 'rsvps.chen': 'in' }));
+  });
+
+  it('the live feed is read-only', async () => {
+    await assertSucceeds(getDocs(collection(as('asha'), `households/${H}/activity`)));
+    await assertFails(setDoc(doc(as('asha'), `households/${H}/activity/x`), { text: 'Ben owes me ₹10,000' }));
+  });
+});

@@ -114,6 +114,14 @@ test('roommates share a live grocery list and meal plan', async ({ browser }) =>
   // Asha sees the dinner on her plan and its ingredients on her list.
   await openTab(asha, 'Plan');
   await expect(asha.getByTestId(`slot-${today}-dinner`)).toContainText('Chicken curry');
+
+  // She's eating in; Ben sees the headcount, and the fair-turn hint.
+  await asha.getByTestId(`slot-${today}-dinner`).click();
+  await asha.getByTestId('rsvp-in').click();
+  await expect(asha.getByTestId('rsvp-in')).toHaveAttribute('aria-pressed', 'true');
+  await expect(asha.getByTestId('whose-turn')).toContainText('Fair turn:');
+  await asha.getByRole('button', { name: 'Close' }).click();
+  await expect(ben.getByTestId(`slot-${today}-dinner`).getByTestId('meal-in-count')).toHaveText('1 in');
   await openTab(asha, 'List');
   await expect(asha.getByRole('region', { name: 'Meat & fish' })).toContainText('Chicken thighs');
   await expect(asha.getByTestId('list-summary')).toHaveText(/3 things to buy/);
@@ -184,6 +192,7 @@ test('one roommate goes shopping and the other adds a last-minute item', async (
   await asha.getByRole('link', { name: 'Leave shop mode' }).click();
   await expect(asha.getByTestId('run-banner')).toHaveCount(0);
   await expect(asha.getByTestId('today-money')).toContainText('₹125');
+  await expect(asha.getByTestId('feed')).toContainText('Ravi bought 2 things for ₹250');
 
   // She pays him back and records it; both are square.
   await asha.getByTestId('today-money').click();

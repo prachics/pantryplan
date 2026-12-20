@@ -1,6 +1,7 @@
 import { type Firestore, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { requireMember } from './households.js';
+import { logActivity } from './lib/activity.js';
 import type { Caller } from './lib/caller.js';
 
 /** A run nobody finished in this long is treated as abandoned, so someone else can start one. */
@@ -59,6 +60,7 @@ export async function startRun(
     tx.update(householdRef, {
       activeRun: { id: runRef.id, shopperId: caller.uid, shopperName: caller.name, startedAt } satisfies ActiveRun,
     });
+    logActivity(tx, householdRef, caller, 'run-started', `${caller.name} is at the shop`);
     return { runId: runRef.id, resumed: false };
   });
 }
@@ -89,6 +91,7 @@ export async function cancelRun(
     }
     tx.update(householdRef.collection('runs').doc(runId), { status: 'cancelled', endedAt: Timestamp.fromMillis(now()) });
     tx.update(householdRef, { activeRun: null });
+    logActivity(tx, householdRef, caller, 'run-stopped', `${caller.name} left the shop without splitting a bill`);
     return { cancelled: true };
   });
 }

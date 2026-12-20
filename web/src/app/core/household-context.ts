@@ -36,6 +36,8 @@ export class HouseholdContext {
   private readonly beats = signal<Presence[]>([]);
   private readonly section = signal('today');
 
+  /** A clock that ticks every few seconds, for "5 min ago" labels. */
+  readonly now = computed(() => this.presence.now());
   readonly currency = computed<Currency>(() => this.household()?.currency ?? DEFAULT_CURRENCY);
   /** Live balances in cents. Positive = the house owes you. */
   readonly balances = signal<Record<string, number>>({});

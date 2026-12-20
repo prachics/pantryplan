@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore';
 import { addDays } from './dates';
 import { FirebaseService } from './firebase';
-import type { Ingredient, Meal, MealSlot } from './models';
+import type { Ingredient, Meal, MealSlot, Rsvp } from './models';
 
 export interface MealInput {
   date: string;
@@ -61,6 +61,11 @@ export class MealsService {
 
   update(householdId: string, mealId: string, meal: MealInput): Promise<void> {
     return updateDoc(doc(this.meals(householdId), mealId), { ...meal });
+  }
+
+  /** Answer "eating in?" for yourself. The rules only let you change your own answer. */
+  rsvp(householdId: string, mealId: string, uid: string, answer: Rsvp): Promise<void> {
+    return updateDoc(doc(this.meals(householdId), mealId), { [`rsvps.${uid}`]: answer });
   }
 
   remove(householdId: string, mealId: string): Promise<void> {

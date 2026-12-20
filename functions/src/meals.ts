@@ -1,6 +1,7 @@
 import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { requireMember } from './households.js';
+import { logActivity } from './lib/activity.js';
 import type { Caller } from './lib/caller.js';
 import { cleanIngredients, planMealItems } from './lib/meal-items.js';
 
@@ -46,6 +47,10 @@ export async function addMealToList(
       sharers: [],
       createdAt: FieldValue.serverTimestamp(),
     });
+  }
+  if (plan.toAdd.length) {
+    const n = plan.toAdd.length;
+    logActivity(batch, householdRef, caller, 'meal-to-list', `${caller.name} added ${n} ${n === 1 ? 'thing' : 'things'} for ${String(mealSnap.get('title'))}`);
   }
   await batch.commit();
   return { added: plan.toAdd.length, skipped: plan.skipped };

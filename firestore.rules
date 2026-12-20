@@ -45,9 +45,18 @@ service cloud.firestore {
       return ('sharers' in d) && d.sharers == [d.addedBy];
     }
 
+    // "Eating in?" answers live in a map on the meal: { uid: 'in' | 'out' }, so the week view
+    // needs one listener, not one per meal. You can only answer for yourself.
+    function isOwnRsvp(next, prev) {
+      return next.diff(prev).affectedKeys().hasOnly(['rsvps'])
+        && next.rsvps is map
+        && next.rsvps.diff(prev.get('rsvps', {})).affectedKeys().hasOnly([request.auth.uid])
+        && next.rsvps[request.auth.uid] in ['in', 'out'];
+    }
+
     function validMeal(d) {
       return d.keys().hasAll(['date', 'slot', 'title', 'ingredients', 'createdBy', 'createdAt'])
-        && d.keys().hasOnly(['date', 'slot', 'title', 'cookId', 'ingredients', 'createdBy', 'createdAt'])
+        && d.keys().hasOnly(['date', 'slot', 'title', 'cookId', 'ingredients', 'createdBy', 'createdAt', 'rsvps'])
         && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && d.slot in ['breakfast', 'lunch', 'dinner']
         && isShortString(d.title, 1, 80)
@@ -94,8 +103,9 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
         allow update: if isMember(hid)
           && validMeal(request.resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['date', 'slot', 'title', 'cookId', 'ingredients']);
+          && (request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(['date', 'slot', 'title', 'cookId', 'ingredients'])
+              || isOwnRsvp(request.resource.data, resource.data));
       }
     }
 
@@ -127,6 +137,12 @@ service cloud.firestore {
         && (request.resource.data.status == 'in'
             ? (request.resource.data.statusBy == null && request.resource.data.statusAt == null)
             : (request.resource.data.statusBy == request.auth.uid && request.resource.data.statusAt == request.time));
+    }
+
+    // The live feed is written by Cloud Functions alongside each change.
+    match /households/{hid}/activity/{entryId} {
+      allow read: if isMember(hid);
+      allow write: if false;
     }
 
     // Money: the ledger and the balances cache are written only by Cloud Functions,
