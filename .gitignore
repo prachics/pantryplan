@@ -1,0 +1,14 @@
+node_modules/
+dist/
+functions/lib/
+.angular/
+*.log
+.env
+.env.*
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+test-results/
+playwright-report/
+.DS_Store
