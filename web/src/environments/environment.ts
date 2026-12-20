@@ -8,5 +8,5 @@ export const environment = {
     authDomain: 'demo-pantryplan.firebaseapp.com',
     projectId: 'demo-pantryplan',
     appId: 'demo-app-id',
-  },
+  } as null | { apiKey: string; authDomain: string; projectId: string; appId?: string },
 };

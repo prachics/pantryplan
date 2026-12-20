@@ -9,6 +9,7 @@ import {
 } from 'firebase/firestore';
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from 'firebase/functions';
 import { environment } from '../../environments/environment';
+import { firebaseConfig } from './firebase-config';
 
 /**
  * One place that creates the Firebase clients. Everything else injects this.
@@ -17,7 +18,7 @@ import { environment } from '../../environments/environment';
  */
 @Injectable({ providedIn: 'root' })
 export class FirebaseService {
-  readonly app = initializeApp(environment.firebase);
+  readonly app = initializeApp(firebaseConfig());
   readonly auth = getAuth(this.app);
   readonly db = initializeFirestore(this.app, {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
