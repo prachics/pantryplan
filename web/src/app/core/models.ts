@@ -7,6 +7,16 @@ export interface Household {
   memberIds: string[];
   members: Record<string, { name: string }>;
   inviteCode: string;
+  /** Set while someone is on a shop run; the lock is taken by a Cloud Function. */
+  activeRun: ActiveRun | null;
+}
+
+export interface ActiveRun {
+  id: string;
+  shopperId: string;
+  shopperName: string;
+  /** Milliseconds. */
+  startedAt: number;
 }
 
 export interface GroceryItem {

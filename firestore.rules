@@ -110,6 +110,12 @@ service cloud.firestore {
       allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
+    // Shop runs are started, stopped and checked out only by Cloud Functions.
+    match /households/{hid}/runs/{runId} {
+      allow read: if isMember(hid);
+      allow write: if false;
+    }
+
     // Everything else, including inviteCodes, is closed to clients.
     match /{document=**} {
       allow read, write: if false;

@@ -232,3 +232,19 @@ describe('house, mine and for-specific items', () => {
     await assertSucceeds(deleteDoc(doc(as('ben'), `households/${H}/items/protein`)));
   });
 });
+
+describe('shop runs', () => {
+  it('members can see runs but nobody can write them from the app', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `households/${H}/runs/r1`), { shopperId: 'ben', status: 'shopping' });
+    });
+    await assertSucceeds(getDocs(collection(as('asha'), `households/${H}/runs`)));
+    await assertFails(getDocs(collection(as('chen'), `households/${H}/runs`)));
+    await assertFails(setDoc(doc(as('ben'), `households/${H}/runs/r2`), { shopperId: 'ben', status: 'shopping' }));
+    await assertFails(updateDoc(doc(as('ben'), `households/${H}/runs/r1`), { status: 'done' }));
+  });
+
+  it("nobody can grab the shop lock by writing the household's activeRun", async () => {
+    await assertFails(updateDoc(doc(as('ben'), `households/${H}`), { activeRun: { id: 'x', shopperId: 'ben' } }));
+  });
+});

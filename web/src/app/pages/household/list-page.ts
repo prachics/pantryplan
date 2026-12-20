@@ -44,7 +44,8 @@ import { Icon } from '../../ui/icon';
             }
           </span>
           @if (toBuy() > 0) {
-            <a routerLink="../shop" class="btn-primary hidden sm:inline-flex"><app-icon name="cart" [size]="18" /> Go shopping</a>
+            <a routerLink="../shop" class="btn-primary hidden sm:inline-flex"><app-icon name="cart" [size]="18" />
+              {{ ctx.activeRun() ? (ctx.iAmShopping() ? 'Back to the shop' : 'Watch the run') : 'Go shopping' }}</a>
           }
         </div>
       </div>

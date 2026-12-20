@@ -154,8 +154,17 @@ await bp.waitForTimeout(600);
 await bp.screenshot({ path: `${OUT}/list-phone.png` });
 await bp.getByRole('link', { name: 'Shop', exact: true }).click();
 await bp.getByTestId('shop-progress').waitFor();
-await bp.waitForTimeout(500);
+await bp.getByTestId('start-run').click();
+await bp.getByTestId('finish-shop').waitFor();
+// Asha remembers something while Ben is out
+await tab(asha, 'List');
+await asha.getByTestId('run-banner').waitFor();
+await addItem(asha, 'Lemons', '4');
+await bp.getByTestId('late-tag').first().waitFor();
+await bp.waitForTimeout(2200);
 await bp.screenshot({ path: `${OUT}/shop-phone.png` });
+await asha.waitForTimeout(2500);
+await asha.screenshot({ path: `${OUT}/run-desktop.png` });
 await bp.getByRole('link', { name: 'Leave shop mode' }).click();
 await bp.getByRole('link', { name: 'Plan', exact: true }).last().click();
 await ready(bp, 'week-label', /\d/);
