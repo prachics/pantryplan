@@ -29,5 +29,5 @@ export const homeRedirectGuard: CanActivateFn = async () => {
   if (list.length === 0) return router.parseUrl('/welcome');
   const last = households.lastHouseholdId();
   const target = list.find((h) => h.id === last) ?? list[0];
-  return router.parseUrl(`/h/${target.id}/list`);
+  return router.parseUrl(`/h/${target.id}/today`);
 };

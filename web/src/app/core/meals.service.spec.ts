@@ -1,4 +1,4 @@
-import { formatIngredients, parseIngredients } from './meals.service';
+import { formatIngredients, parseIngredients, splitQuantity } from './meals.service';
 
 describe('parseIngredients', () => {
   it('splits lines and commas and pulls out amounts', () => {
@@ -17,5 +17,17 @@ describe('parseIngredients', () => {
   it('round-trips through formatIngredients', () => {
     const text = '500 g chicken\ngarlic';
     expect(formatIngredients(parseIngredients(text))).toBe(text);
+  });
+});
+
+describe('splitQuantity', () => {
+  it.each([
+    ['2 oat milk', '2', 'oat milk'],
+    ['1 bag spinach', '1 bag', 'spinach'],
+    ['oat milk x2', 'x2', 'oat milk'],
+    ['  Bananas  ', '', 'Bananas'],
+    ['7up', '', '7up'],
+  ])('%s', (text, quantity, name) => {
+    expect(splitQuantity(text)).toEqual({ quantity, name });
   });
 });

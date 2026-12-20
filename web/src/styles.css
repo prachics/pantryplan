@@ -70,3 +70,74 @@
 @utility eyebrow {
   @apply text-xs font-semibold tracking-wider text-muted uppercase;
 }
+
+/* ---------- v2: the kitchen-table receipt ---------- */
+
+/* A strip of paper with perforated top and bottom edges. */
+@utility receipt {
+  position: relative;
+  background: var(--color-card);
+  --perf: radial-gradient(circle at 6px 0, transparent 4.5px, #000 5px) 0 0 / 12px 51% repeat-x,
+    radial-gradient(circle at 6px 100%, transparent 4.5px, #000 5px) 0 100% / 12px 51% repeat-x;
+  -webkit-mask: var(--perf);
+  mask: var(--perf);
+  padding-block: 10px;
+  filter: drop-shadow(0 1px 0 var(--color-line)) drop-shadow(0 -1px 0 var(--color-line));
+}
+
+/* "Oat milk ........ 2" */
+@utility leader {
+  flex: 1;
+  min-width: 1rem;
+  align-self: end;
+  margin: 0 0.4rem 0.35rem;
+  border-bottom: 2px dotted var(--color-line);
+}
+
+@utility money {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/* Highlighter swipe across a ticked item. */
+@utility struck {
+  position: relative;
+  color: var(--color-muted);
+  &::after {
+    content: '';
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    top: 52%;
+    height: 0.55em;
+    transform: translateY(-50%) scaleX(1);
+    transform-origin: left;
+    background: color-mix(in srgb, var(--color-saffron-500) 45%, transparent);
+    border-radius: 3px;
+    animation: swipe 180ms ease-out;
+    z-index: -1;
+  }
+}
+
+@keyframes swipe {
+  from { transform: translateY(-50%) scaleX(0); }
+}
+
+@keyframes drop-in {
+  from { opacity: 0; transform: translateY(-12px) rotate(-1.5deg); }
+}
+
+@keyframes wash {
+  from { background-color: var(--wash, var(--color-saffron-100)); }
+  to { background-color: transparent; }
+}
+
+@keyframes stamp {
+  0% { transform: scale(1.35) rotate(-6deg); opacity: 0; }
+  60% { transform: scale(0.95) rotate(-6deg); opacity: 1; }
+  100% { transform: scale(1) rotate(-6deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}

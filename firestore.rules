@@ -79,6 +79,17 @@ service cloud.firestore {
       }
     }
 
+    // Presence heartbeats: each person writes only their own, stamped with the server clock.
+    match /households/{hid}/presence/{uid} {
+      allow read: if isMember(hid);
+      allow create, update: if isMember(hid)
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['view', 'lastSeen'])
+        && isShortString(request.resource.data.view, 0, 20)
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+
     // Everything else, including inviteCodes, is closed to clients.
     match /{document=**} {
       allow read, write: if false;
