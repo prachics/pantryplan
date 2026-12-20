@@ -46,6 +46,20 @@ describe('checkoutRun', () => {
     expect((await db.doc(`households/${hid}/runs/${runId}`).get()).get('status')).toBe('done');
   });
 
+  it('bought food lands in the fridge with a shelf life; household things do not', async () => {
+    const hid = await flat();
+    await item(hid, 'milk', 'Milk');
+    await db.doc(`households/${hid}/items/milk`).update({ category: 'dairy' });
+    await item(hid, 'soap', 'Dish soap');
+    await db.doc(`households/${hid}/items/soap`).update({ category: 'household' });
+    const { runId } = await startRun(db, ben, { householdId: hid });
+    await checkoutRun(db, ben, { householdId: hid, runId, totalCents: 500 });
+
+    const fridge = await db.collection(`households/${hid}/fridge`).get();
+    expect(fridge.docs.map((d) => d.id)).toEqual(['milk']);
+    expect(fridge.docs[0]?.data()).toMatchObject({ name: 'Milk', shelfDays: 7, status: 'in', boughtBy: 'ben', runId });
+  });
+
   it('personal and shared items are paid only by their people', async () => {
     const hid = await flat();
     await item(hid, 'protein', 'Protein bars', { sharers: ['asha'] });

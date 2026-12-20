@@ -192,4 +192,14 @@ test('one roommate goes shopping and the other adds a last-minute item', async (
   await expect(asha.getByTestId('all-square')).toBeVisible();
   await expect(ben.getByTestId('my-balance')).toHaveText("You're all square.");
   await expect(ben.getByTestId('entry')).toHaveCount(2);
+
+  // What he bought is now in the fridge, with a shelf life. Maya eats the bread.
+  await ben.getByRole('link', { name: 'Fridge', exact: true }).first().click();
+  const bread = ben.getByTestId('fridge-item').filter({ hasText: 'Bread' });
+  await expect(bread.getByTestId('fridge-left')).toHaveText('4 days left');
+  await expect(ben.getByTestId('fridge-item')).toHaveCount(2);
+  await asha.getByRole('link', { name: 'Fridge', exact: true }).first().click();
+  await asha.getByRole('button', { name: 'Used up Bread' }).click();
+  await expect(ben.getByTestId('fridge-item')).toHaveCount(1);
+  await expect(ben.getByTestId('fridge-score')).toContainText('1 eaten');
 });

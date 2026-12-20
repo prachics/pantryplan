@@ -2,6 +2,8 @@ import { type DocumentReference, FieldValue, type Firestore, type Transaction } 
 import { HttpsError } from 'firebase-functions/v2/https';
 import { requireMember } from './households.js';
 import type { Caller } from './lib/caller.js';
+import type { Category } from './shared/categories.js';
+import { shelfDaysFor } from './shared/fridge.js';
 import type { ActiveRun } from './runs.js';
 import {
   type BillLine,
@@ -140,7 +142,26 @@ export async function checkoutRun(
       createdAt: FieldValue.serverTimestamp(),
     });
     applyDeltas(tx, r.balances, (balancesSnap.get('cents') ?? {}) as Deltas, deltas);
-    for (const d of ticked.docs) tx.delete(d.ref);
+    // The basket leaves the list and lands in the fridge, with a rough shelf life.
+    for (const d of ticked.docs) {
+      tx.delete(d.ref);
+      const category = (d.get('category') ?? 'other') as Category;
+      const shelfDays = shelfDaysFor(category);
+      if (shelfDays === null) continue;
+      tx.create(r.household.collection('fridge').doc(d.id), {
+        name: String(d.get('name')),
+        quantity: String(d.get('quantity') ?? ''),
+        category,
+        shelfDays,
+        sharers: (d.get('sharers') ?? []) as string[],
+        boughtBy: caller.uid,
+        runId,
+        boughtAt: FieldValue.serverTimestamp(),
+        status: 'in',
+        statusBy: null,
+        statusAt: null,
+      });
+    }
     tx.update(r.runs.doc(runId), { status: 'done', endedAt: FieldValue.serverTimestamp(), totalCents, ledgerId: runId });
     tx.update(r.household, { activeRun: null });
     return { entryId: runId, owed: split.owed, alreadyDone: false };

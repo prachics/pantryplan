@@ -4,6 +4,8 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -44,6 +46,13 @@ export class MealsService {
       (snap) => next(snap.docs.map((d) => ({ id: d.id, cookId: null, ...d.data() }) as Meal)),
       fail,
     );
+  }
+
+  /** Meals the house has planned, newest first: the memory "use it up" draws on. */
+  async recent(householdId: string, since: string): Promise<Meal[]> {
+    const q = query(this.meals(householdId), where('date', '>=', since), orderBy('date', 'desc'), limit(120));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, cookId: null, ...d.data() }) as Meal);
   }
 
   add(householdId: string, uid: string, meal: MealInput): void {

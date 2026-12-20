@@ -167,7 +167,9 @@ await asha.waitForTimeout(2500);
 await asha.screenshot({ path: `${OUT}/run-desktop.png` });
 
 // Ben checks out: types the total and prices the yoghurt he's sharing with Asha
-await bp.getByRole('button', { name: 'Tick off Greek yogurt' }).click();
+for (const name of ['Greek yogurt', 'Chicken thighs', 'Spinach', 'Onions', 'Garlic', 'Eggs']) {
+  await bp.getByRole('button', { name: `Tick off ${name}` }).click();
+}
 await bp.getByTestId('finish-shop').click();
 await bp.getByTestId('checkout-total').fill('1,240');
 await bp.getByTestId('checkout-price').first().fill('180');
@@ -182,6 +184,12 @@ await asha.getByRole('link', { name: 'Money', exact: true }).first().click();
 await asha.getByTestId('entry').first().waitFor();
 await asha.waitForTimeout(800);
 await asha.screenshot({ path: `${OUT}/money-desktop.png` });
+await asha.getByRole('link', { name: 'Fridge', exact: true }).first().click();
+await asha.getByTestId('fridge-item').first().waitFor();
+await asha.getByRole('button', { name: 'Used up Bananas' }).click();
+await asha.getByTestId('use-it-up').first().waitFor();
+await asha.waitForTimeout(3800);
+await asha.screenshot({ path: `${OUT}/fridge-desktop.png` });
 await bp.getByRole('link', { name: 'Plan', exact: true }).last().click();
 await ready(bp, 'week-label', /\d/);
 await bp.waitForTimeout(600);

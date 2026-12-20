@@ -6,7 +6,9 @@ import { friendlyError } from '../../core/errors';
 import { HouseholdContext } from '../../core/household-context';
 import { ListService } from '../../core/list.service';
 import { MealsService } from '../../core/meals.service';
-import type { GroceryItem, Meal } from '../../core/models';
+import type { FridgeItem, GroceryItem, Meal } from '../../core/models';
+import { FridgeService } from '../../core/fridge.service';
+import { fridgeRows } from '../../core/fridge-view';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
 import { Doorstep } from '../../ui/doorstep';
@@ -75,6 +77,16 @@ import { Icon } from '../../ui/icon';
         </div>
 
         <div class="space-y-4">
+          <a routerLink="../fridge" class="card block p-5 hover:shadow-md" aria-label="Fridge" data-testid="today-fridge">
+            <h2 class="eyebrow flex items-center justify-between">Fridge <app-icon name="chevronRight" [size]="16" /></h2>
+            @if (eatSoon().length) {
+              <p class="mt-2 font-display text-3xl font-bold text-tomato-600">{{ eatSoon().length }} <span class="font-sans text-base font-medium text-muted">to eat soon</span></p>
+              <p class="mt-1 truncate text-sm text-muted">{{ eatSoonNames() }}</p>
+            } @else {
+              <p class="mt-2 font-display text-3xl font-bold">{{ fridgeRows().length }} <span class="font-sans text-base font-medium text-muted">things in</span></p>
+              <p class="mt-1 text-sm text-muted">Nothing about to go off.</p>
+            }
+          </a>
           <a routerLink="../money" class="card block p-5 hover:shadow-md" aria-label="House money" data-testid="today-money">
             <h2 class="eyebrow flex items-center justify-between">House money <app-icon name="chevronRight" [size]="16" /></h2>
             @if (ctx.myBalance() > 0) {
@@ -108,6 +120,7 @@ export class TodayPage {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   protected readonly ctx = inject(HouseholdContext);
+  private readonly fridge = inject(FridgeService);
 
   readonly householdId = input.required<string>();
 
@@ -115,6 +128,10 @@ export class TodayPage {
   protected readonly dateLabel = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
   private readonly items = signal<GroceryItem[]>([]);
   protected readonly weekMeals = signal<Meal[]>([]);
+  private readonly fridgeItems = signal<FridgeItem[]>([]);
+  protected readonly fridgeRows = computed(() => fridgeRows(this.fridgeItems(), this.today));
+  protected readonly eatSoon = computed(() => this.fridgeRows().filter((r) => r.left <= 1));
+  protected readonly eatSoonNames = computed(() => this.eatSoon().map((r) => r.name).join(', '));
   protected readonly toBuy = computed(() => this.items().filter((i) => !i.checked));
   protected readonly dinner = computed(() => this.weekMeals().find((m) => m.date === this.today && m.slot === 'dinner'));
   protected readonly greeting = computed(() => {
@@ -140,6 +157,7 @@ export class TodayPage {
         stops = [
           this.list.watch(id, ({ items }) => this.items.set(items), fail),
           this.meals.watchWeek(id, startOfWeek(this.today), (list) => this.weekMeals.set(list), fail),
+          this.fridge.watch(id, (list) => this.fridgeItems.set(list), fail),
         ];
       });
     });

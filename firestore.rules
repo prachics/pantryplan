@@ -116,6 +116,19 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // The fridge is filled by checkout. Anyone in the house can mark food used or binned
+    // (or put it back), in their own name and with the server's clock, or clear it out.
+    match /households/{hid}/fridge/{itemId} {
+      allow read, delete: if isMember(hid);
+      allow create: if false;
+      allow update: if isMember(hid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'statusBy', 'statusAt'])
+        && request.resource.data.status in ['in', 'used', 'binned']
+        && (request.resource.data.status == 'in'
+            ? (request.resource.data.statusBy == null && request.resource.data.statusAt == null)
+            : (request.resource.data.statusBy == request.auth.uid && request.resource.data.statusAt == request.time));
+    }
+
     // Money: the ledger and the balances cache are written only by Cloud Functions,
     // in integer cents, inside one transaction. Members can read them.
     match /households/{hid}/ledger/{entryId} {

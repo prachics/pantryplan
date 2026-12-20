@@ -157,7 +157,7 @@ export class HouseholdShell {
     { path: 'house', label: 'House', icon: 'home' },
   ];
   /** Desktop has room for Money as its own section; on phones it lives on Today and House. */
-  protected readonly railTabs: Tab[] = [...this.phoneTabs.slice(0, 4), { path: 'money', label: 'Money', icon: 'wallet' }, this.phoneTabs[4]!];
+  protected readonly railTabs: Tab[] = [...this.phoneTabs.slice(0, 4), { path: 'fridge', label: 'Fridge', icon: 'fridge' }, { path: 'money', label: 'Money', icon: 'wallet' }, this.phoneTabs[4]!];
 
   private readonly url = toSignal(
     this.router.events.pipe(
