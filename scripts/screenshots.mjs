@@ -1,0 +1,136 @@
+// Takes the README screenshots against the emulators with realistic demo data.
+// Run: npm run screenshots (starts the emulators; needs `npm start --prefix web` running).
+import { chromium, devices } from '@playwright/test';
+
+const BASE = process.env.BASE_URL ?? 'http://localhost:4200';
+const OUT = 'docs/screenshots';
+const run = Date.now();
+
+async function signUp(browser, name, opts = {}) {
+  const context = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1280, height: 860 }, ...opts });
+  const page = await context.newPage();
+  await page.goto(`${BASE}/sign-in`);
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Your name').fill(name);
+  await page.getByLabel('Email').fill(`${name.split(' ')[0].toLowerCase()}-${run}@example.com`);
+  await page.getByLabel('Password').fill('pantry-pass-123');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.waitForURL(/welcome/);
+  return page;
+}
+
+async function ready(page, testId, text) {
+  await page.getByTestId(testId).filter({ hasText: text }).waitFor();
+}
+
+async function addItem(page, name, qty = '') {
+  await page.getByTestId('add-item-name').fill(name);
+  await page.getByPlaceholder('Qty').fill(qty);
+  await page.getByTestId('add-item').click();
+}
+
+const browser = await chromium.launch();
+
+// Sign-in page
+{
+  const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1280, height: 800 } });
+  const p = await ctx.newPage();
+  await p.goto(`${BASE}/sign-in`);
+  await p.getByRole('heading', { name: 'Welcome back' }).waitFor();
+  await p.waitForTimeout(600);
+  await p.screenshot({ path: `${OUT}/sign-in.png` });
+  await ctx.close();
+}
+
+const asha = await signUp(browser, 'Asha');
+await asha.getByLabel('Household name').fill('Flat 4B');
+await asha.getByRole('button', { name: 'Create household' }).click();
+await ready(asha, 'list-summary', /Nothing/);
+await asha.getByRole('link', { name: 'House' }).first().click();
+await ready(asha, 'invite-code', /\w{6}/);
+const code = (await asha.getByTestId('invite-code').textContent()).trim();
+
+const ben = await signUp(browser, 'Ben Okafor');
+await ben.getByLabel('Invite code').fill(code);
+await ben.getByRole('button', { name: 'Join household' }).click();
+await ready(ben, 'list-summary', /Nothing/);
+const chen = await signUp(browser, 'Chen');
+await chen.getByLabel('Invite code').fill(code);
+await chen.getByRole('button', { name: 'Join household' }).click();
+await ready(chen, 'list-summary', /Nothing/);
+
+for (const [n, q] of [['Bananas', '6'], ['Spinach', '1 bag'], ['Greek yogurt', '500 g'], ['Sourdough bread', '']]) await addItem(ben, n, q);
+for (const [n, q] of [['Oat milk', '2 L'], ['Basmati rice', '1 kg'], ['Dish soap', ''], ['Eggs', '12']]) await addItem(chen, n, q);
+await ready(asha, 'invite-code', /\w{6}/);
+await asha.waitForTimeout(500);
+await asha.screenshot({ path: `${OUT}/house.png` });
+
+// Meals for this week
+await asha.getByRole('link', { name: 'Meals' }).first().click();
+await ready(asha, 'week-label', /\d/);
+const days = await asha.evaluate(() => {
+  const d = new Date();
+  const monday = new Date(d);
+  monday.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => {
+    const x = new Date(monday);
+    x.setDate(monday.getDate() + i);
+    return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+  });
+});
+const plan = [
+  [0, 'dinner', 'Chicken curry', 'Ben Okafor', '500 g chicken thighs\n2 onions\n1 tin coconut milk\nGarlic\nGinger'],
+  [1, 'dinner', 'Veggie tacos', 'Chen', 'Tortillas\n1 tin black beans\n2 avocados\nLime'],
+  [2, 'breakfast', 'Overnight oats', '', 'Porridge oats\nBerries'],
+  [2, 'dinner', 'Pasta night', 'Asha', '500 g pasta\nTomato sauce\nParmesan cheese'],
+  [3, 'lunch', 'Leftover curry', '', ''],
+  [4, 'dinner', 'Pizza with friends', 'Ben Okafor', 'Pizza dough\nMozzarella\nBasil'],
+  [5, 'breakfast', 'Pancakes', 'Chen', 'Flour\nMilk\nEggs\nMaple syrup'],
+  [6, 'dinner', 'Roast vegetables', 'Asha', 'Potatoes\nCarrots\nRed onion'],
+];
+for (const [i, slot, title, cook, ingredients] of plan) {
+  await asha.getByTestId(`slot-${days[i]}-${slot}`).click();
+  await asha.getByTestId('meal-title').fill(title);
+  if (cook) await asha.getByLabel('Who’s cooking?').selectOption({ label: cook === 'Asha' ? 'Asha' : cook });
+  await asha.getByTestId('meal-ingredients').fill(ingredients);
+  await asha.getByTestId('save-meal').click();
+  await asha.getByTestId(`slot-${days[i]}-${slot}`).filter({ hasText: title }).waitFor();
+}
+await asha.getByTestId(`slot-${days[0]}-dinner`).click();
+await asha.getByTestId('meal-to-list').click();
+await asha.getByText(/Added \d+ items/).waitFor();
+await asha.getByRole('button', { name: 'Dismiss' }).click();
+await asha.waitForTimeout(300);
+await asha.screenshot({ path: `${OUT}/meals.png` });
+await asha.getByTestId(`slot-${days[1]}-dinner`).click();
+await asha.waitForTimeout(300);
+await asha.screenshot({ path: `${OUT}/meal-editor.png` });
+await asha.keyboard.press('Escape');
+await asha.getByRole('button', { name: 'Close' }).click().catch(() => {});
+
+// Tick a couple of things in the shop
+await ben.getByRole('button', { name: 'Tick off Bananas' }).click();
+await chen.getByRole('button', { name: 'Tick off Dish soap' }).click();
+
+await asha.getByRole('link', { name: 'List' }).first().click();
+await ready(asha, 'list-summary', /to buy/);
+await asha.waitForTimeout(3000); // let the "just arrived" highlight fade
+await asha.screenshot({ path: `${OUT}/list-desktop.png`, fullPage: true });
+
+// Ben on his phone
+const phone = await browser.newContext({ ...devices['iPhone 15'] });
+const bp = await phone.newPage();
+await bp.goto(`${BASE}/sign-in`);
+await bp.getByLabel('Email').fill(`ben-${run}@example.com`);
+await bp.getByLabel('Password').fill('pantry-pass-123');
+await bp.getByRole('button', { name: 'Sign in' }).click();
+await ready(bp, 'list-summary', /to buy/);
+await bp.waitForTimeout(600);
+await bp.screenshot({ path: `${OUT}/list-phone.png` });
+await bp.getByRole('link', { name: 'Meals' }).last().click();
+await ready(bp, 'week-label', /\d/);
+await bp.waitForTimeout(600);
+await bp.screenshot({ path: `${OUT}/meals-phone.png` });
+
+await browser.close();
+console.log('Screenshots saved to', OUT);
