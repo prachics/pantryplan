@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, Injector, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { guessCategory } from '@shared/categories';
@@ -8,6 +8,9 @@ import { groupItems } from '../../core/grouping';
 import { HouseholdContext } from '../../core/household-context';
 import { ListService } from '../../core/list.service';
 import { RunsService } from '../../core/runs.service';
+import { MoneyService } from '../../core/money.service';
+import { payers, shareKind, shareLabel } from '../../core/sharing';
+import { parseAmount, splitBill } from '@shared/money';
 import { splitQuantity } from '../../core/meals.service';
 import type { GroceryItem } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
@@ -94,6 +97,70 @@ import { Icon } from '../../ui/icon';
         }
       </main>
 
+      @if (checkingOut()) {
+        <div class="fixed inset-0 z-40 bg-ink/40 backdrop-blur-[2px]" (click)="checkingOut.set(false)" aria-hidden="true"></div>
+        <section class="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[92dvh] max-w-xl overflow-y-auto rounded-t-3xl bg-card px-5 pt-5 pb-[calc(env(safe-area-inset-bottom)+20px)] shadow-2xl"
+          role="dialog" aria-modal="true" aria-labelledby="checkout-title" data-testid="checkout">
+          <div class="mx-auto mb-4 h-1.5 w-10 rounded-full bg-line"></div>
+          <h2 id="checkout-title" class="font-display text-2xl font-bold">Split the bill</h2>
+          <p class="text-sm text-muted">{{ done() }} {{ done() === 1 ? 'thing' : 'things' }} in the basket. Type what you paid and we'll work out who owes what.</p>
+
+          <label class="mt-5 block">
+            <span class="text-sm font-semibold">Total on the receipt</span>
+            <span class="mt-1 flex items-center rounded-2xl border-2 border-line bg-paper px-4 focus-within:border-basil-500">
+              <span class="money text-2xl text-muted">{{ symbol() }}</span>
+              <input class="money h-16 w-full bg-transparent px-2 text-3xl font-bold outline-none" inputmode="decimal" autocomplete="off"
+                placeholder="0" [ngModel]="totalText()" (ngModelChange)="totalText.set($event)" data-testid="checkout-total" aria-label="Total on the receipt" />
+            </span>
+          </label>
+
+          @if (special().length) {
+            <div class="mt-5">
+              <p class="text-sm font-semibold">Not for everyone</p>
+              <p class="text-xs text-muted">Add a price to charge it only to its people. Leave it blank and it takes an even slice of the rest.</p>
+              <ul class="mt-2 divide-y divide-line rounded-2xl border border-line">
+                @for (item of special(); track item.id) {
+                  <li class="flex items-center gap-3 px-3 py-2">
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate font-medium">{{ item.name }}</span>
+                      <span class="text-xs text-muted">{{ chip(item) }}</span>
+                    </span>
+                    <span class="flex w-28 items-center rounded-xl border border-line bg-paper px-2">
+                      <span class="text-sm text-muted">{{ symbol() }}</span>
+                      <input class="money h-10 w-full bg-transparent px-1 text-right outline-none" inputmode="decimal" placeholder="—"
+                        [ngModel]="prices()[item.id] ?? ''" (ngModelChange)="setPrice(item.id, $event)" [attr.aria-label]="'Price of ' + item.name"
+                        data-testid="checkout-price" />
+                    </span>
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+
+          <div class="receipt mt-5 px-4 pb-2" aria-live="polite" data-testid="checkout-preview">
+            <p class="eyebrow pt-1 pb-2">Each person's share</p>
+            @if (preview(); as p) {
+              @if (p.error) { <p class="pb-2 text-sm text-tomato-600">{{ p.error }}</p> }
+              @for (row of p.rows; track row.uid) {
+                <div class="flex items-baseline py-1.5">
+                  <span class="font-medium">{{ row.name }}</span><span class="leader"></span>
+                  <span class="money font-semibold">{{ ctx.money(row.cents) }}</span>
+                </div>
+              }
+            } @else {
+              <p class="pb-2 text-sm text-muted">Type the total to see the split.</p>
+            }
+          </div>
+
+          <button type="button" class="btn-primary mt-5 h-13 w-full text-base" (click)="checkout()" [disabled]="!canSplit() || busy()" data-testid="checkout-split">
+            @if (totalCents(); as t) { Split {{ ctx.money(t) }} } @else { Split the bill }
+          </button>
+          <button type="button" class="btn-ghost mt-2 w-full text-sm" (click)="finish()" [disabled]="busy()" data-testid="checkout-skip">
+            No receipt? Just clear the basket
+          </button>
+        </section>
+      }
+
       <footer class="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-card/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] backdrop-blur">
         <div class="mx-auto flex max-w-xl flex-col gap-2">
           <form class="flex gap-2" (ngSubmit)="add()">
@@ -104,7 +171,7 @@ import { Icon } from '../../ui/icon';
           @if (ctx.iAmShopping()) {
             <div class="flex gap-2">
               <button type="button" class="btn-ghost h-13 shrink-0 text-sm" (click)="stop()" [disabled]="busy()" data-testid="stop-run">Stop</button>
-              <button type="button" class="btn-primary h-13 flex-1 text-base" (click)="finish()" [disabled]="done() === 0 || busy()" data-testid="finish-shop">
+              <button type="button" class="btn-primary h-13 flex-1 text-base" (click)="openCheckout()" [disabled]="done() === 0 || busy()" data-testid="finish-shop">
                 Done shopping · {{ done() }} {{ done() === 1 ? 'item' : 'items' }}
               </button>
             </div>
@@ -127,6 +194,8 @@ export class ShopPage {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
   private readonly runs = inject(RunsService);
+  private readonly money = inject(MoneyService);
+  private readonly injector = inject(Injector);
   protected readonly ctx = inject(HouseholdContext);
 
   readonly householdId = input.required<string>();
@@ -140,6 +209,84 @@ export class ShopPage {
   protected readonly percent = computed(() => (this.total() ? (100 * this.done()) / this.total() : 0));
   protected text = '';
   protected readonly busy = signal(false);
+  protected readonly checkingOut = signal(false);
+  protected readonly totalText = signal('');
+  protected readonly prices = signal<Record<string, string>>({});
+  protected readonly totalCents = computed(() => parseAmount(this.totalText()));
+  protected readonly basket = computed(() => this.items().filter((i) => i.checked));
+  protected readonly special = computed(() => this.basket().filter((i) => shareKind(i) !== 'house'));
+  protected readonly symbol = computed(() => ({ INR: '₹', USD: '$', EUR: '€', GBP: '£' })[this.ctx.currency()]);
+
+  /** A preview only: the Cloud Function does the real split, with the same maths. */
+  protected readonly preview = computed(() => {
+    const total = this.totalCents();
+    const members = this.ctx.household()?.memberIds ?? [];
+    if (!total || !members.length) return null;
+    const priced = this.pricedCents();
+    if (priced === null) return { rows: [], error: 'Prices need to be amounts, like 250 or 99.50.' };
+    try {
+      const { owed } = splitBill(
+        total,
+        this.basket().map((i) => ({
+          id: i.id,
+          name: i.name,
+          payers: payers(i, members).length ? payers(i, members) : members,
+          ...(priced[i.id] !== undefined ? { priceCents: priced[i.id] } : {}),
+        })),
+      );
+      const rows = members
+        .filter((uid) => owed[uid])
+        .map((uid) => ({ uid, name: this.ctx.short(uid), cents: owed[uid] ?? 0 }));
+      return { rows, error: '' };
+    } catch (e) {
+      return { rows: [], error: (e as Error).message };
+    }
+  });
+  protected readonly canSplit = computed(() => Boolean(this.preview() && !this.preview()?.error));
+
+  /** The typed prices in cents, or null if one of them isn't an amount. */
+  private pricedCents(): Record<string, number> | null {
+    const out: Record<string, number> = {};
+    for (const [id, text] of Object.entries(this.prices())) {
+      if (!text.trim()) continue;
+      const cents = text.trim() === '0' ? 0 : parseAmount(text);
+      if (cents === null) return null;
+      if (this.special().some((i) => i.id === id)) out[id] = cents;
+    }
+    return out;
+  }
+
+  protected chip(item: GroceryItem): string {
+    return shareLabel(item, this.me()?.uid ?? '', (uid) => this.ctx.short(uid));
+  }
+
+  protected setPrice(id: string, text: string): void {
+    this.prices.update((p) => ({ ...p, [id]: text }));
+  }
+
+  protected openCheckout(): void {
+    this.checkingOut.set(true);
+    // Focus the total as soon as the sheet is drawn, so the number pad comes up.
+    afterNextRender(() => document.querySelector<HTMLInputElement>('[data-testid=checkout-total]')?.focus(), { injector: this.injector });
+  }
+
+  protected async checkout(): Promise<void> {
+    const run = this.ctx.activeRun();
+    const total = this.totalCents();
+    const priced = this.pricedCents();
+    if (!run || !total || !priced) return;
+    this.busy.set(true);
+    try {
+      const { owed } = await this.money.checkout(this.householdId(), run.id, total, priced);
+      const people = Object.keys(owed).length;
+      this.toast.show(`Split ${this.ctx.money(total)} between ${people} ${people === 1 ? 'person' : 'people'}.`);
+      await this.router.navigate(['/h', this.householdId(), 'money']);
+    } catch (e) {
+      this.toast.error(friendlyError(e));
+    } finally {
+      this.busy.set(false);
+    }
+  }
   /** Someone else's run that we're following. */
   protected readonly watching = computed(() => (this.ctx.iAmShopping() ? null : this.ctx.activeRun()));
 

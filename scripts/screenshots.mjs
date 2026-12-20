@@ -165,7 +165,23 @@ await bp.waitForTimeout(2200);
 await bp.screenshot({ path: `${OUT}/shop-phone.png` });
 await asha.waitForTimeout(2500);
 await asha.screenshot({ path: `${OUT}/run-desktop.png` });
-await bp.getByRole('link', { name: 'Leave shop mode' }).click();
+
+// Ben checks out: types the total and prices the yoghurt he's sharing with Asha
+await bp.getByRole('button', { name: 'Tick off Greek yogurt' }).click();
+await bp.getByTestId('finish-shop').click();
+await bp.getByTestId('checkout-total').fill('1,240');
+await bp.getByTestId('checkout-price').first().fill('180');
+await bp.waitForTimeout(500);
+await bp.screenshot({ path: `${OUT}/checkout-phone.png` });
+await bp.getByTestId('checkout-split').click();
+await bp.waitForURL(/\/money$/);
+await bp.getByTestId('entry').first().waitFor();
+await bp.waitForTimeout(800);
+await bp.screenshot({ path: `${OUT}/money-phone.png` });
+await asha.getByRole('link', { name: 'Money', exact: true }).first().click();
+await asha.getByTestId('entry').first().waitFor();
+await asha.waitForTimeout(800);
+await asha.screenshot({ path: `${OUT}/money-desktop.png` });
 await bp.getByRole('link', { name: 'Plan', exact: true }).last().click();
 await ready(bp, 'week-label', /\d/);
 await bp.waitForTimeout(600);

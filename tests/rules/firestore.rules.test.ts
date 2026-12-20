@@ -248,3 +248,19 @@ describe('shop runs', () => {
     await assertFails(updateDoc(doc(as('ben'), `households/${H}`), { activeRun: { id: 'x', shopperId: 'ben' } }));
   });
 });
+
+describe('money', () => {
+  it('members can read the ledger and balances, but nobody can write money from the app', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `households/${H}/ledger/r1`), { kind: 'bill', totalCents: 900 });
+      await setDoc(doc(ctx.firestore(), `households/${H}/balances/current`), { cents: { asha: -300, ben: 300 } });
+    });
+    await assertSucceeds(getDocs(collection(as('asha'), `households/${H}/ledger`)));
+    await assertSucceeds(getDoc(doc(as('ben'), `households/${H}/balances/current`)));
+    await assertFails(getDoc(doc(as('chen'), `households/${H}/balances/current`)));
+    await assertFails(setDoc(doc(as('asha'), `households/${H}/balances/current`), { cents: { asha: 1000 } }));
+    await assertFails(setDoc(doc(as('asha'), `households/${H}/ledger/fake`), { kind: 'settlement', totalCents: 1 }));
+    await assertFails(updateDoc(doc(as('ben'), `households/${H}/ledger/r1`), { totalCents: 1 }));
+    await assertFails(deleteDoc(doc(as('ben'), `households/${H}/ledger/r1`)));
+  });
+});

@@ -5,6 +5,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import * as households from './households.js';
 import { callerFrom } from './lib/caller.js';
 import * as meals from './meals.js';
+import * as money from './money.js';
 import * as runs from './runs.js';
 
 initializeApp();
@@ -20,3 +21,7 @@ export const leaveHousehold = onCall((req) => households.leaveHousehold(db, call
 export const addMealToList = onCall((req) => meals.addMealToList(db, callerFrom(req.auth), req.data));
 export const startRun = onCall((req) => runs.startRun(db, callerFrom(req.auth), req.data));
 export const cancelRun = onCall((req) => runs.cancelRun(db, callerFrom(req.auth), req.data));
+export const checkoutRun = onCall((req) => money.checkoutRun(db, callerFrom(req.auth), req.data));
+export const recordSettlement = onCall((req) => money.recordSettlement(db, callerFrom(req.auth), req.data));
+export const reverseEntry = onCall((req) => money.reverseEntry(db, callerFrom(req.auth), req.data));
+export const setCurrency = onCall((req) => money.setCurrency(db, callerFrom(req.auth), req.data));

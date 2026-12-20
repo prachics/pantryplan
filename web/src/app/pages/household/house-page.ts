@@ -30,6 +30,17 @@ import { Icon } from '../../ui/icon';
           </div>
         </section>
 
+        <a routerLink="../money" class="card mt-4 flex items-center gap-3 p-4 hover:shadow-md" data-testid="money-link">
+          <app-icon name="wallet" [size]="22" class="text-basil-600" />
+          <span class="flex-1"><span class="block font-semibold">House money</span>
+            <span class="text-sm text-muted">
+              @if (ctx.myBalance() > 0) { The house owes you {{ ctx.money(ctx.myBalance()) }} }
+              @else if (ctx.myBalance() < 0) { You owe {{ ctx.money(-ctx.myBalance()) }} }
+              @else { You're all square }
+            </span></span>
+          <app-icon name="chevronRight" [size]="18" class="text-muted" />
+        </a>
+
         <section class="mt-8">
           <h2 class="eyebrow">Members</h2>
           <ul class="card mt-2 divide-y divide-line">
