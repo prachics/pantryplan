@@ -68,6 +68,14 @@ await tab(chen, 'List', () => ready(chen, 'list-summary', /Nothing/));
 
 for (const [n, q] of [['Bananas', '6'], ['Spinach', '1 bag'], ['Greek yogurt', '500 g'], ['Sourdough bread', '']]) await addItem(ben, n, q);
 for (const [n, q] of [['Oat milk', '2 L'], ['Basmati rice', '1 kg'], ['Dish soap', ''], ['Eggs', '12']]) await addItem(chen, n, q);
+// Ben splits his yoghurt with Asha only
+{
+  const row = ben.getByTestId('item').filter({ hasText: 'Greek yogurt' });
+  await row.getByTestId('item-share').click();
+  await ben.getByTestId('share-picker').getByRole('button', { name: /Asha/ }).click();
+  await ben.getByTestId('share-picker').getByRole('button', { name: /Ben|Me/ }).click();
+  await ben.getByTestId('share-picker').getByRole('button', { name: 'Done' }).click();
+}
 await ready(asha, 'invite-code', /\w{6}/);
 await asha.waitForTimeout(500);
 await asha.screenshot({ path: `${OUT}/house.png` });
@@ -121,6 +129,9 @@ await chen.getByRole('button', { name: 'Tick off Dish soap' }).click();
 
 await tab(asha, 'List');
 await ready(asha, 'list-summary', /to buy/);
+await asha.getByTestId('add-item-mine').click();
+await addItem(asha, 'Protein bars', '6');
+await asha.getByTestId('add-item-mine').click();
 await asha.waitForTimeout(3000); // let the "just arrived" highlight fade
 await asha.screenshot({ path: `${OUT}/list-desktop.png`, fullPage: true });
 await tab(asha, 'Today', () => ready(asha, 'today-greeting', /\w/));

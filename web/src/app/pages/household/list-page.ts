@@ -7,6 +7,7 @@ import { friendlyError } from '../../core/errors';
 import { groupItems } from '../../core/grouping';
 import { HouseholdContext } from '../../core/household-context';
 import { ListService } from '../../core/list.service';
+import { shareKind, shareLabel, toggleSharer } from '../../core/sharing';
 import { splitQuantity } from '../../core/meals.service';
 import type { GroceryItem } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
@@ -53,6 +54,12 @@ import { Icon } from '../../ui/icon';
         <label class="sr-only" for="item-name">Item</label>
         <input id="item-name" name="name" class="field min-w-0 flex-1 border-transparent" placeholder="Add, like 2 oat milk"
           maxlength="80" autocomplete="off" [(ngModel)]="text" (ngModelChange)="textChanged($event)" data-testid="add-item-name" />
+        <button type="button" class="h-11 shrink-0 rounded-full px-3 text-sm font-semibold transition"
+          [class]="addMine() ? 'bg-ink text-paper' : 'bg-paper text-muted hover:text-ink'"
+          [attr.aria-pressed]="addMine()" [attr.aria-label]="addMine() ? 'Just for me' : 'For the house'" (click)="addMine.set(!addMine())"
+          [attr.title]="addMine() ? 'Just for you: only you pay for it' : 'For the house: everyone splits it'" data-testid="add-item-mine">
+          @if (addMine()) { Mine } @else { <app-icon name="home" [size]="16" class="inline -mt-0.5" /><span class="hidden sm:inline"> House</span> }
+        </button>
         <label class="relative shrink-0">
           <span class="sr-only">Shelf</span>
           <select name="cat" class="h-11 max-w-[7.5rem] cursor-pointer appearance-none truncate rounded-full bg-paper pr-8 pl-3 text-sm font-semibold text-ink"
@@ -96,6 +103,20 @@ import { Icon } from '../../ui/icon';
                   </button>
                   <div class="flex min-w-0 flex-1 items-baseline">
                     <span class="truncate font-medium">{{ item.name }}</span>
+                    @if (item.addedBy === me()?.uid && kind(item) === 'house') {
+                      <button type="button" class="ml-1.5 shrink-0 rounded-md p-1 text-muted opacity-60 hover:text-ink sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+                        (click)="openPicker(item)" [attr.aria-expanded]="picking() === item.id"
+                        [attr.aria-label]="'Who is ' + item.name + ' for? Now: the whole house'" data-testid="item-share">
+                        <app-icon name="users" [size]="15" />
+                      </button>
+                    } @else if (item.addedBy === me()?.uid) {
+                      <button type="button" class="ml-2 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold transition"
+                        [class]="chipClass(item)" (click)="openPicker(item)" [attr.aria-expanded]="picking() === item.id"
+                        [attr.aria-label]="'Who is ' + item.name + ' for? Now: ' + label(item)" data-testid="item-share">{{ label(item) }}</button>
+                    } @else if (kind(item) !== 'house') {
+                      <span class="ml-2 shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold" [class]="chipClass(item)"
+                        data-testid="item-share">{{ label(item) }}</span>
+                    }
                     <span class="leader"></span>
                     <span class="money shrink-0 text-sm text-muted">{{ item.quantity || '1' }}</span>
                   </div>
@@ -107,6 +128,25 @@ import { Icon } from '../../ui/icon';
                     <app-icon name="trash" [size]="17" />
                   </button>
                 </li>
+                @if (picking() === item.id) {
+                  <li class="row-drop -mx-2 mb-2 rounded-xl bg-paper px-3 py-3" data-testid="share-picker">
+                    <p class="text-xs font-semibold text-muted">Who's it for? They split what it costs.</p>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                      <button type="button" class="rounded-full px-3 py-1.5 text-sm font-semibold ring-1 ring-line"
+                        [class.bg-ink]="item.sharers.length === 0" [class.text-paper]="item.sharers.length === 0"
+                        [attr.aria-pressed]="item.sharers.length === 0" (click)="setSharers(item, [])">Whole house</button>
+                      @for (r of ctx.roommates(); track r.uid) {
+                        <button type="button" class="inline-flex items-center gap-1.5 rounded-full py-1 pr-3 pl-1 text-sm font-semibold ring-1 ring-line"
+                          [style.background]="item.sharers.includes(r.uid) ? r.color : null"
+                          [class.text-white]="item.sharers.includes(r.uid)"
+                          [attr.aria-pressed]="item.sharers.includes(r.uid)" (click)="setSharers(item, toggle1(item.sharers, r.uid))">
+                          <app-avatar [name]="r.name" [color]="r.color" [size]="22" /> {{ r.isMe ? 'Me' : r.name }}
+                        </button>
+                      }
+                      <button type="button" class="btn-ghost ml-auto py-1.5 text-sm" (click)="picking.set(null)">Done</button>
+                    </div>
+                  </li>
+                }
               }
             </ul>
           </section>
@@ -126,7 +166,8 @@ import { Icon } from '../../ui/icon';
                   (click)="toggle(item)" [attr.aria-label]="'Put back ' + item.name">
                   <app-icon name="check" [size]="16" [stroke]="3" />
                 </button>
-                <span class="isolate min-w-0 flex-1 truncate"><span class="struck">{{ item.name }}</span></span>
+                <span class="isolate min-w-0 flex-1 truncate"><span class="struck">{{ item.name }}</span>
+                  @if (kind(item) !== 'house') { <span class="ml-1 text-xs text-muted">({{ label(item) }})</span> }</span>
                 <span class="text-xs text-muted">{{ whoTicked(item) }}</span>
               </li>
             }
@@ -155,6 +196,9 @@ export class ListPage {
   protected readonly grouped = computed(() => groupItems(this.items()));
   protected readonly toBuy = computed(() => this.items().filter((i) => !i.checked).length);
 
+  protected readonly addMine = signal(false);
+  protected readonly picking = signal<string | null>(null);
+  protected readonly toggle1 = toggleSharer;
   protected text = '';
   protected readonly preview = signal(splitQuantity(''));
   protected category: Category = 'other';
@@ -199,7 +243,7 @@ export class ListPage {
     const user = this.me();
     const { name, quantity } = splitQuantity(this.text);
     if (!user || !name) return;
-    this.list.add(this.householdId(), user, name, quantity, this.category);
+    this.list.add(this.householdId(), user, name, quantity, this.category, this.addMine() ? [user.uid] : []);
     navigator.vibrate?.(8);
     this.text = '';
     this.preview.set(splitQuantity(''));
@@ -231,6 +275,29 @@ export class ListPage {
     if (!item.checkedBy) return '';
     const name = this.ctx.nameOf(item.checkedBy);
     return name === 'You' ? 'by you' : `by ${name}`;
+  }
+
+  protected kind(item: GroceryItem) {
+    return shareKind(item);
+  }
+
+  protected label(item: GroceryItem): string {
+    return shareLabel(item, this.me()?.uid ?? '', (uid) => this.ctx.realName(uid, 'Someone').split(' ')[0]);
+  }
+
+  protected chipClass(item: GroceryItem): string {
+    const kind = this.kind(item);
+    if (kind === 'house') return 'bg-paper text-muted hover:text-ink';
+    if (kind === 'mine') return 'bg-ink text-paper';
+    return 'bg-saffron-100 text-ink';
+  }
+
+  protected openPicker(item: GroceryItem): void {
+    this.picking.set(this.picking() === item.id ? null : item.id);
+  }
+
+  protected setSharers(item: GroceryItem, sharers: string[]): void {
+    this.list.setSharers(this.householdId(), item, sharers).catch((e) => this.toast.error(friendlyError(e)));
   }
 
   protected washOf(item: GroceryItem): string {

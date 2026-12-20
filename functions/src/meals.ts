@@ -43,6 +43,7 @@ export async function addMealToList(
       addedBy: caller.uid,
       addedByName: caller.name,
       mealId,
+      sharers: [],
       createdAt: FieldValue.serverTimestamp(),
     });
   }

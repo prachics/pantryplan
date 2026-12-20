@@ -25,13 +25,24 @@ service cloud.firestore {
 
     function validItem(d) {
       return d.keys().hasAll(['name', 'quantity', 'category', 'checked', 'addedBy', 'addedByName', 'createdAt'])
-        && d.keys().hasOnly(['name', 'quantity', 'category', 'checked', 'checkedBy', 'addedBy', 'addedByName', 'createdAt', 'mealId'])
+        && d.keys().hasOnly(['name', 'quantity', 'category', 'checked', 'checkedBy', 'addedBy', 'addedByName', 'createdAt', 'mealId', 'sharers'])
         && isShortString(d.name, 1, 80)
         && isShortString(d.quantity, 0, 30)
         && validCategory(d.category)
         && d.checked is bool
         && isShortString(d.addedByName, 1, 60)
         && d.createdAt is timestamp;
+    }
+
+    // Who an item is for: [] = the whole house, otherwise a list of members (["me"] = personal).
+    function validSharers(hid, d) {
+      return !('sharers' in d)
+        || (d.sharers is list && d.sharers.size() <= 12
+            && d.sharers.hasOnly(get(/databases/$(database)/documents/households/$(hid)).data.memberIds));
+    }
+
+    function isPersonal(d) {
+      return ('sharers' in d) && d.sharers == [d.addedBy];
     }
 
     function validMeal(d) {
@@ -51,17 +62,26 @@ service cloud.firestore {
       allow write: if false;
 
       match /items/{itemId} {
-        allow read, delete: if isMember(hid);
+        allow read: if isMember(hid);
+        // Anyone can remove a house item; only the owner can remove their personal one.
+        // Personal items are yours to delete, until someone has bought (ticked) them.
+        allow delete: if isMember(hid)
+          && (!isPersonal(resource.data) || resource.data.addedBy == request.auth.uid || resource.data.checked == true);
         allow create: if isMember(hid)
           && validItem(request.resource.data)
+          && validSharers(hid, request.resource.data)
           && request.resource.data.addedBy == request.auth.uid
           && request.resource.data.checked == false
           && request.resource.data.createdAt == request.time;
         // Anyone in the house can tick, untick or fix an item, but not change who added it.
+        // Only the person who added an item decides who it's for.
         allow update: if isMember(hid)
           && validItem(request.resource.data)
+          && validSharers(hid, request.resource.data)
           && request.resource.data.diff(resource.data).affectedKeys()
-               .hasOnly(['name', 'quantity', 'category', 'checked', 'checkedBy'])
+               .hasOnly(['name', 'quantity', 'category', 'checked', 'checkedBy', 'sharers'])
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['sharers'])
+              || resource.data.addedBy == request.auth.uid)
           && (request.resource.data.checked == false
               || request.resource.data.checkedBy == request.auth.uid);
       }

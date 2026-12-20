@@ -79,6 +79,22 @@ test('roommates share a live grocery list and meal plan', async ({ browser }) =>
   await expect(asha.getByTestId('done-item').filter({ hasText: 'Oat milk' })).toContainText('by Ben');
   await expect(asha.getByText('Nothing needed. Suspicious.').first()).toBeVisible();
 
+  // Asha adds something just for her; Ben sees whose it is.
+  await asha.getByTestId('add-item-mine').click();
+  await asha.getByTestId('add-item-name').fill('Protein yoghurt');
+  await asha.getByTestId('add-item').click();
+  const ashaYoghurt = asha.getByTestId('item').filter({ hasText: 'Protein yoghurt' });
+  await expect(ashaYoghurt.getByTestId('item-share')).toHaveText('Mine');
+  await expect(ben.getByTestId('item').filter({ hasText: 'Protein yoghurt' }).getByTestId('item-share')).toHaveText("Asha's");
+
+  // She changes her mind and shares it with Ben.
+  await ashaYoghurt.getByTestId('item-share').click();
+  await asha.getByTestId('share-picker').getByRole('button', { name: /Ben/ }).click();
+  await asha.getByTestId('share-picker').getByRole('button', { name: 'Done' }).click();
+  await expect(ben.getByTestId('item').filter({ hasText: 'Protein yoghurt' }).getByTestId('item-share')).toHaveText('You + Asha');
+  await asha.getByRole('button', { name: 'Delete Protein yoghurt' }).click();
+  await expect(asha.getByText('Nothing needed. Suspicious.').first()).toBeVisible();
+
   // Ben plans tonight's dinner and sends its ingredients to the list.
   await openTab(ben, 'Plan');
   const today = await ben.evaluate(() => {
