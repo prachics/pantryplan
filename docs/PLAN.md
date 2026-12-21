@@ -9,7 +9,15 @@ One step per branch and pull request. Each step ends with its tests, lint and bu
 - [x] 4. Angular app: sign-in, households and invites, live grocery list, weekly meal plan, mobile layout
 - [x] 5. Proof and polish: two-roommate end-to-end test, CI, screenshots, README, deploy guide
 
-## Next
-- [ ] 6. Deploy to a real Firebase project (needs the Blaze plan) and add the live link to the README
-- [ ] 7. Edit an item's name or quantity in place
-- [ ] 8. PWA: install to home screen, app icon, offline start
+## v2: groceries, meals and money in one live loop
+Design and the panel that chose it: docs/DESIGN-v2.md
+- [x] 6. Redesign: 5 tabs with a centre Shop button, receipt look, roommate colours, live presence, Today page, shop mode
+- [ ] 7. House, Mine or For-specific items, with field-level rules
+- [ ] 8. Shop Run: one run at a time (transaction lock), live "at the shop" banner, last-minute adds
+- [ ] 9. Checkout: split to the cent, append-only ledger, balances, settle-up, reversals
+- [ ] 10. Fridge fed by checkout, expiry, "use it up"
+- [ ] 11. Eating in? RSVP, fair cook rota, activity feed, README and demo clip
+
+## Later
+- [ ] Deploy to a real Firebase project (needs the Blaze plan)
+- [ ] Web push notifications, dark mode, monthly "House Wrapped" recap

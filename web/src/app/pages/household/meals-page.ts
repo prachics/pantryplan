@@ -33,20 +33,32 @@ const SLOT_LABELS: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: '
         </div>
         <div class="flex items-center gap-1">
           <button type="button" class="btn-secondary px-3" (click)="shiftWeek(-7)" aria-label="Previous week"><app-icon name="chevronLeft" [size]="18" /></button>
-          <button type="button" class="btn-secondary" (click)="monday.set(thisMonday)" [disabled]="monday() === thisMonday">This week</button>
+          <button type="button" class="btn-secondary" (click)="monday.set(thisMonday); selected.set(today)" [disabled]="monday() === thisMonday">This week</button>
           <button type="button" class="btn-secondary px-3" (click)="shiftWeek(7)" aria-label="Next week"><app-icon name="chevronRight" [size]="18" /></button>
         </div>
       </div>
 
-      <div class="mt-6 grid gap-3 lg:grid-cols-7">
+      <!-- Phone: pick a day -->
+      <div class="mt-5 grid grid-cols-7 gap-1 lg:hidden" role="tablist" aria-label="Day">
         @for (day of days(); track day) {
-          <section class="card overflow-hidden" [class.ring-2]="day === today" [class.ring-basil-500]="day === today" [attr.aria-label]="dayName(day) + ' ' + dayNumber(day)">
+          <button type="button" role="tab" [attr.aria-selected]="day === selected()" (click)="selected.set(day)"
+            class="flex flex-col items-center rounded-xl py-2 text-xs font-semibold transition"
+            [class]="day === selected() ? 'bg-ink text-white' : day === today ? 'bg-saffron-100 text-ink' : 'text-muted'">
+            {{ dayName(day) }}<span class="money text-base">{{ dayNumber(day) }}</span>
+            <span class="mt-0.5 size-1 rounded-full" [class]="countOn(day) ? (day === selected() ? 'bg-white' : 'bg-basil-500') : 'bg-transparent'"></span>
+          </button>
+        }
+      </div>
+
+      <div class="mt-4 grid gap-3 lg:mt-6 lg:grid-cols-7">
+        @for (day of days(); track day) {
+          <section class="card overflow-hidden lg:block" [class.hidden]="day !== selected()" [class.ring-2]="day === today" [class.ring-basil-500]="day === today" [attr.aria-label]="dayName(day) + ' ' + dayNumber(day)">
             <header class="flex items-baseline gap-2 border-b border-line bg-paper/60 px-3 py-2">
               <span class="text-sm font-semibold">{{ dayName(day) }}</span>
               <span class="text-sm text-muted">{{ dayNumber(day) }}</span>
               @if (day === today) { <span class="ml-auto rounded-full bg-basil-500 px-2 py-0.5 text-[10px] font-bold text-white uppercase">Today</span> }
             </header>
-            <div class="grid grid-cols-3 divide-x divide-line lg:grid-cols-1 lg:divide-x-0 lg:divide-y">
+            <div class="grid grid-cols-1 divide-y divide-line">
               @for (slot of slots; track slot) {
                 @let meal = mealAt(day, slot);
                 <button type="button" class="flex min-h-20 flex-col items-start gap-1 p-2.5 text-left transition hover:bg-basil-50/60"
@@ -127,6 +139,7 @@ export class MealsPage {
   protected readonly thisMonday = startOfWeek(this.today);
 
   protected readonly monday = signal(this.thisMonday);
+  protected readonly selected = signal(this.today);
   protected readonly days = computed(() => weekDays(this.monday()));
   protected readonly label = computed(() => weekLabel(this.monday()));
   protected readonly weekMeals = signal<Meal[]>([]);
@@ -163,6 +176,11 @@ export class MealsPage {
 
   protected shiftWeek(days: number): void {
     this.monday.update((m) => addDays(m, days));
+    this.selected.update((d) => addDays(d, days));
+  }
+
+  protected countOn(date: string): number {
+    return this.weekMeals().filter((m) => m.date === date).length;
   }
 
   protected open(date: string, slot: MealSlot, meal: Meal | undefined): void {

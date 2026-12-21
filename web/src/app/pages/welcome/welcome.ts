@@ -94,7 +94,7 @@ export class WelcomePage {
       const id = await action();
       await this.households.whenListed(id);
       this.households.remember(id);
-      await this.router.navigateByUrl(`/h/${id}/list`);
+      await this.router.navigateByUrl(`/h/${id}/today`);
     } catch (e) {
       this.error.set(friendlyError(e));
     } finally {

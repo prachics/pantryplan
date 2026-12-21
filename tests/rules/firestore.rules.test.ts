@@ -168,3 +168,23 @@ describe('meals', () => {
     await assertFails(updateDoc(doc(as('ben'), `households/${H}/meals/curry`), { createdBy: 'ben' }));
   });
 });
+
+describe('presence', () => {
+  const beat = (view = 'list') => ({ view, lastSeen: serverTimestamp() });
+
+  it('members can announce themselves and see each other', async () => {
+    await assertSucceeds(setDoc(doc(as('ben'), `households/${H}/presence/ben`), beat()));
+    await assertSucceeds(getDocs(collection(as('asha'), `households/${H}/presence`)));
+  });
+
+  it("nobody can write someone else's presence, or fake the time", async () => {
+    await assertFails(setDoc(doc(as('ben'), `households/${H}/presence/asha`), beat()));
+    await assertFails(setDoc(doc(as('ben'), `households/${H}/presence/ben`), { view: 'list', lastSeen: Timestamp.fromMillis(0) }));
+    await assertFails(setDoc(doc(as('ben'), `households/${H}/presence/ben`), { ...beat(), extra: 1 }));
+  });
+
+  it('outsiders cannot see who is home', async () => {
+    await assertFails(getDocs(collection(as('chen'), `households/${H}/presence`)));
+    await assertFails(setDoc(doc(as('chen'), `households/${H}/presence/chen`), beat()));
+  });
+});

@@ -73,11 +73,20 @@ export function parseIngredients(text: string): Ingredient[] {
     .map((line) => line.trim())
     .filter(Boolean)
     .slice(0, 30)
-    .map((line) => {
-      // "500 g chicken", "2 onions", "1 tin tomatoes" -> quantity + name
-      const match = line.match(/^(\d+(?:[.,/]\d+)?\s*(?:g|kg|ml|l|tbsp|tsp|cups?|tins?|cans?|packs?|bunch(?:es)?|cloves?|x)?)\s+(.+)$/i);
-      return match ? { quantity: match[1].trim(), name: match[2].trim() } : { quantity: '', name: line };
-    });
+    .map(splitQuantity);
+}
+
+const QTY = /^(\d+(?:[.,/]\d+)?\s*(?:g|kg|ml|l|tbsp|tsp|cups?|tins?|cans?|packs?|bunch(?:es)?|cloves?|bags?|x)?)\s+(.+)$/i;
+const TRAILING_QTY = /^(.+?)\s+(x\s?\d+|\d+\s?x)$/i;
+
+/** "500 g chicken" -> { quantity: "500 g", name: "chicken" }; "oat milk x2" -> { "x2", "oat milk" }. */
+export function splitQuantity(text: string): Ingredient {
+  const line = text.trim().replace(/\s+/g, ' ');
+  const lead = line.match(QTY);
+  if (lead) return { quantity: lead[1].trim(), name: lead[2].trim() };
+  const trail = line.match(TRAILING_QTY);
+  if (trail) return { quantity: trail[2].replace(/\s/g, ''), name: trail[1].trim() };
+  return { quantity: '', name: line };
 }
 
 export function formatIngredients(ingredients: Ingredient[]): string {

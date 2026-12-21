@@ -4,12 +4,14 @@ import { AuthService } from '../../core/auth.service';
 import { friendlyError } from '../../core/errors';
 import { HouseholdsService } from '../../core/households.service';
 import { ToastService } from '../../core/toast.service';
+import { HouseholdContext } from '../../core/household-context';
+import { Avatar } from '../../ui/avatar';
 import { Icon } from '../../ui/icon';
 
 @Component({
   selector: 'app-house-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, RouterLink],
+  imports: [Icon, RouterLink, Avatar],
   template: `
     @if (household(); as h) {
       <main class="mx-auto max-w-3xl px-4 py-6 sm:py-10">
@@ -33,8 +35,9 @@ import { Icon } from '../../ui/icon';
           <ul class="card mt-2 divide-y divide-line">
             @for (m of members(); track m.uid) {
               <li class="flex items-center gap-3 px-4 py-3" data-testid="member">
-                <span class="grid size-9 place-items-center rounded-full bg-basil-50 text-sm font-bold text-basil-700">{{ m.name[0]?.toUpperCase() }}</span>
-                <span class="font-medium">{{ m.name }} @if (m.uid === me()?.uid) { <span class="text-muted">(you)</span> }</span>
+                <app-avatar [name]="m.name" [color]="ctx.colorOf(m.uid)" [size]="36" [state]="ctx.person(m.uid)?.online ? 'home' : 'away'" />
+                <span class="font-medium">{{ m.name }} @if (m.uid === me()?.uid) { <span class="text-muted">(you)</span> }
+                  <span class="block text-xs font-normal text-muted">{{ ctx.person(m.uid)?.online ? 'here now' : 'away' }}</span></span>
                 @if (m.uid === h.ownerId) { <span class="ml-auto rounded-full bg-saffron-100 px-2.5 py-0.5 text-xs font-semibold">Owner</span> }
               </li>
             }
@@ -42,6 +45,7 @@ import { Icon } from '../../ui/icon';
         </section>
 
         <section class="mt-8 flex flex-wrap gap-2">
+          <button type="button" class="btn-secondary" (click)="signOut()" data-testid="sign-out"><app-icon name="logout" [size]="18" /> Sign out</button>
           <a routerLink="/welcome" class="btn-secondary"><app-icon name="plus" [size]="18" /> Start or join another household</a>
           <button type="button" class="btn-danger" (click)="leave(h.id, h.name)" [disabled]="leaving()">
             {{ leaving() ? 'Leaving…' : 'Leave ' + h.name }}
@@ -59,6 +63,7 @@ export class HousePage {
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  protected readonly ctx = inject(HouseholdContext);
 
   readonly householdId = input.required<string>();
   protected readonly me = this.auth.user;
@@ -86,6 +91,11 @@ export class HousePage {
     } else {
       await this.copy(text);
     }
+  }
+
+  protected async signOut(): Promise<void> {
+    await this.auth.signOut();
+    await this.router.navigateByUrl('/sign-in');
   }
 
   protected async leave(id: string, name: string): Promise<void> {

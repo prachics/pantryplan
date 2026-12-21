@@ -20,14 +20,25 @@ export const routes: Routes = [
     canActivate: [signedInGuard],
     loadComponent: () => import('./pages/household/shell').then((m) => m.HouseholdShell),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'list' },
+      { path: '', pathMatch: 'full', redirectTo: 'today' },
+      {
+        path: 'today',
+        title: 'Today · PantryPlan',
+        loadComponent: () => import('./pages/household/today-page').then((m) => m.TodayPage),
+      },
       {
         path: 'list',
         title: 'Grocery list · PantryPlan',
         loadComponent: () => import('./pages/household/list-page').then((m) => m.ListPage),
       },
       {
-        path: 'meals',
+        path: 'shop',
+        title: 'Shopping · PantryPlan',
+        loadComponent: () => import('./pages/household/shop-page').then((m) => m.ShopPage),
+      },
+      { path: 'meals', redirectTo: 'plan' },
+      {
+        path: 'plan',
         title: 'Meal plan · PantryPlan',
         loadComponent: () => import('./pages/household/meals-page').then((m) => m.MealsPage),
       },
