@@ -16,7 +16,7 @@ Design and the panel that chose it: docs/DESIGN-v2.md
 - [x] 8. Shop Run: one run at a time (transaction lock), live "at the shop" banner, last-minute adds
 - [x] 9. Checkout: split to the cent, append-only ledger, balances, settle-up, reversals
 - [x] 10. Fridge fed by checkout, expiry, "use it up"
-- [ ] 11. Eating in? RSVP, fair cook rota, activity feed, README and demo clip
+- [x] 11. Eating in? RSVP, fair cook rota, activity feed, README and demo clip
 
 ## Later
 - [ ] Deploy to a real Firebase project (needs the Blaze plan)

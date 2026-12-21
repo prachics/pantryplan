@@ -41,11 +41,19 @@ Prices and budgets, recipe import, push notifications, barcode scanning, native 
   runs with no Google Cloud account.
 
 ## Data model (Firestore)
+v2 added runs, money, the fridge, eating-in answers and the live feed. Money is whole cents.
+
 | Path | Fields | Who writes |
 | --- | --- | --- |
-| `households/{hid}` | name, ownerId, memberIds[], members{uid: {name}}, inviteCode, createdAt | Functions only |
-| `households/{hid}/items/{itemId}` | name, quantity, category, checked, addedBy, addedByName, createdAt, checkedBy, mealId? | Members |
-| `households/{hid}/meals/{mealId}` | date (YYYY-MM-DD), slot, title, cookId?, ingredients[{name, quantity}], createdBy, createdAt | Members |
+| `households/{hid}` | name, ownerId, memberIds[], members{uid: {name}}, inviteCode, currency (INR, USD, EUR, GBP), activeRun {id, shopperId, shopperName, startedAt} or null, createdAt | Functions only |
+| `households/{hid}/items/{itemId}` | name, quantity, category, checked, checkedBy, addedBy, addedByName, sharers[] ([] = whole house, [addedBy] = personal), mealId?, createdAt | Members (only the adder changes sharers) |
+| `households/{hid}/meals/{mealId}` | date (YYYY-MM-DD), slot, title, cookId?, ingredients[{name, quantity}], rsvps{uid: in or out}, createdBy, createdAt | Members (rsvps: only your own answer) |
+| `households/{hid}/presence/{uid}` | view, lastSeen (server time) | That user |
+| `households/{hid}/runs/{runId}` | shopperId, shopperName, status (shopping, cancelled, done), startedAt, endedAt, totalCents?, ledgerId? | Functions only |
+| `households/{hid}/ledger/{entryId}` | kind (bill, settlement, reversal), totalCents, currency, deltas{uid: cents}, owed?, lines?, paidBy?, from?, to?, reverses?, createdBy, createdAt. Append-only; a bill's id is its run id | Functions only |
+| `households/{hid}/balances/current` | cents{uid: n} (positive = the house owes you; sums to 0), updatedAt | Functions only |
+| `households/{hid}/fridge/{itemId}` | name, quantity, category, shelfDays, sharers, boughtBy, runId, boughtAt, status (in, used, binned), statusBy, statusAt | Checkout fills it; members change only status |
+| `households/{hid}/activity/{id}` | kind, by, byName, text, at | Functions only |
 | `inviteCodes/{code}` | householdId | Functions only (clients can't read it) |
 
 ## Cloud Functions (callable)
@@ -53,8 +61,13 @@ Prices and budgets, recipe import, push notifications, barcode scanning, native 
 | --- | --- | --- |
 | `createHousehold` | `{ name }` | Makes the household and a unique invite code, adds the caller |
 | `joinHousehold` | `{ code }` | Finds the household by code, adds the caller |
-| `leaveHousehold` | `{ householdId }` | Removes the caller; deletes the household when empty |
+| `leaveHousehold` | `{ householdId }` | Removes the caller (refused while they owe or are owed money); deletes the household when empty |
 | `addMealToList` | `{ householdId, mealId }` | Adds the meal's ingredients to the list, skipping ones already there |
+| `startRun` / `cancelRun` | `{ householdId[, runId] }` | Takes or frees the one-run-at-a-time lock (`activeRun`) in a transaction; stale after 6 hours |
+| `checkoutRun` | `{ householdId, runId, totalCents, prices? }` | Splits the bill to the cent, writes the ledger entry and balances, moves food to the fridge, ends the run. Idempotent |
+| `recordSettlement` | `{ householdId, from, to, cents, key }` | Records a payment between two roommates. Idempotent by key |
+| `reverseEntry` | `{ householdId, entryId }` | Undoes an entry by adding its opposite |
+| `setCurrency` | `{ householdId, currency }` | Changes the currency while everyone is square |
 
 ## Quality bar
 - Every function and every security rule has a test that runs against the emulators.

@@ -1,6 +1,7 @@
 import { type DocumentReference, FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { requireMember } from './households.js';
+import { logActivity } from './lib/activity.js';
 import type { Caller } from './lib/caller.js';
 import type { Category } from './shared/categories.js';
 import { shelfDaysFor } from './shared/fridge.js';
@@ -164,6 +165,8 @@ export async function checkoutRun(
     }
     tx.update(r.runs.doc(runId), { status: 'done', endedAt: FieldValue.serverTimestamp(), totalCents, ledgerId: runId });
     tx.update(r.household, { activeRun: null });
+    const things = lines.length === 1 ? '1 thing' : `${lines.length} things`;
+    logActivity(tx, r.household, caller, 'checkout', `${caller.name} bought ${things} for ${formatMoney(totalCents, currencyOf(household))}`);
     return { entryId: runId, owed: split.owed, alreadyDone: false };
   });
 }
@@ -206,6 +209,9 @@ export async function recordSettlement(db: Firestore, caller: Caller, data: unkn
       createdAt: FieldValue.serverTimestamp(),
     });
     applyDeltas(tx, r.balances, (balancesSnap.get('cents') ?? {}) as Deltas, deltas);
+    const members = (householdSnap.get('members') ?? {}) as Record<string, { name: string }>;
+    const name = (uid: string) => members[uid]?.name ?? 'Someone';
+    logActivity(tx, r.household, caller, 'payment', `${name(from)} paid ${name(to)} ${formatMoney(cents, currencyOf(householdSnap.data()))}`);
     return { entryId, alreadyDone: false };
   });
 }
@@ -243,6 +249,8 @@ export async function reverseEntry(db: Firestore, caller: Caller, data: unknown)
       createdAt: FieldValue.serverTimestamp(),
     });
     applyDeltas(tx, r.balances, (balancesSnap.get('cents') ?? {}) as Deltas, deltas);
+    const what = original.get('kind') === 'bill' ? 'a shop bill' : 'a payment';
+    logActivity(tx, r.household, caller, 'undo', `${caller.name} undid ${what} of ${formatMoney(Number(original.get('totalCents') ?? 0), (original.get('currency') ?? DEFAULT_CURRENCY) as Currency)}`);
     return { entryId: reversalId, alreadyDone: false };
   });
 }

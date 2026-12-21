@@ -7,6 +7,8 @@ import { AuthService } from '../../core/auth.service';
 import { formatIngredients, MealsService, parseIngredients } from '../../core/meals.service';
 import { type Meal, MEAL_SLOTS, type MealSlot } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
+import { cookRota } from '@shared/rota';
+import type { Rsvp } from '../../core/models';
 import { Icon } from '../../ui/icon';
 
 interface Editor {
@@ -69,6 +71,7 @@ const SLOT_LABELS: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: '
                     <span class="mt-auto flex items-center gap-1 text-[11px] text-muted">
                       @if (meal.cookId) { <app-icon name="chef" [size]="12" /> {{ memberName(meal.cookId) }} }
                       @if (meal.ingredients.length) { <span>{{ meal.cookId ? '· ' : '' }}{{ meal.ingredients.length }} {{ meal.ingredients.length === 1 ? 'item' : 'items' }}</span> }
+                      @if (inCount(meal)) { <span class="rounded-full bg-basil-50 px-1.5 font-semibold text-basil-700" data-testid="meal-in-count">{{ inCount(meal) }} in</span> }
                     </span>
                   } @else {
                     <span class="mt-auto inline-flex items-center gap-1 text-xs text-muted/70"><app-icon name="plus" [size]="12" /> Add</span>
@@ -96,6 +99,19 @@ const SLOT_LABELS: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: '
           <label class="label mt-5" for="m-title">What’s cooking?</label>
           <input id="m-title" name="title" class="field" maxlength="80" required placeholder="Chicken curry" [(ngModel)]="e.title" data-testid="meal-title" />
 
+          @if (e.mealId) {
+            <div class="mt-4 rounded-xl bg-paper p-3" data-testid="rsvp">
+              <p class="text-sm font-semibold">Eating in?</p>
+              <div class="mt-2 flex items-center gap-2">
+                <button type="button" class="h-9 rounded-full px-4 text-sm font-semibold ring-1 ring-line" [class]="myAnswer(e.mealId) === 'in' ? 'bg-basil-600 text-white ring-basil-600' : 'bg-card'"
+                  [attr.aria-pressed]="myAnswer(e.mealId) === 'in'" (click)="answer(e.mealId, 'in')" data-testid="rsvp-in">I'm in</button>
+                <button type="button" class="h-9 rounded-full px-4 text-sm font-semibold ring-1 ring-line" [class]="myAnswer(e.mealId) === 'out' ? 'bg-ink text-paper ring-ink' : 'bg-card'"
+                  [attr.aria-pressed]="myAnswer(e.mealId) === 'out'" (click)="answer(e.mealId, 'out')" data-testid="rsvp-out">I'm out</button>
+                <span class="ml-auto text-xs text-muted">{{ answersLine(e.mealId) }}</span>
+              </div>
+            </div>
+          }
+
           <label class="label mt-4" for="m-cook">Who’s cooking?</label>
           <select id="m-cook" name="cook" class="field" [(ngModel)]="e.cookId">
             <option value="">Nobody yet</option>
@@ -103,6 +119,14 @@ const SLOT_LABELS: Record<MealSlot, string> = { breakfast: 'Breakfast', lunch: '
               <option [value]="m.uid">{{ m.name }}</option>
             }
           </select>
+          @if (turn(e); as t) {
+            <p class="mt-1.5 flex items-center gap-2 text-xs text-muted" data-testid="whose-turn">
+              <span>Fair turn: <b class="text-ink">{{ memberName(t.uid) }}</b> ({{ t.count === 0 ? 'no dinners' : t.count === 1 ? '1 dinner' : t.count + ' dinners' }} in 4 weeks)</span>
+              @if (e.cookId !== t.uid) {
+                <button type="button" class="font-semibold text-basil-600 hover:underline" (click)="e.cookId = t.uid" data-testid="use-turn">Pick them</button>
+              }
+            </p>
+          }
 
           <label class="label mt-4" for="m-ing">Ingredients</label>
           <textarea id="m-ing" name="ingredients" class="field min-h-32 py-2.5" placeholder="One per line, like&#10;500 g chicken thighs&#10;2 onions&#10;1 tin coconut milk"
@@ -144,6 +168,8 @@ export class MealsPage {
   protected readonly label = computed(() => weekLabel(this.monday()));
   protected readonly weekMeals = signal<Meal[]>([]);
   protected readonly editor = signal<Editor | null>(null);
+  /** The last four weeks of meals, for the fair cook rota. */
+  private readonly history = signal<Meal[]>([]);
   protected readonly adding = signal(false);
 
   private readonly household = computed(() => this.households.households().find((h) => h.id === this.householdId()));
@@ -183,7 +209,44 @@ export class MealsPage {
     return this.weekMeals().filter((m) => m.date === date).length;
   }
 
+  protected inCount(meal: Meal): number {
+    return Object.values(meal.rsvps ?? {}).filter((a) => a === 'in').length;
+  }
+
+  private liveMeal(mealId: string): Meal | undefined {
+    return this.weekMeals().find((m) => m.id === mealId);
+  }
+
+  protected myAnswer(mealId: string): Rsvp | undefined {
+    return this.liveMeal(mealId)?.rsvps?.[this.auth.user()?.uid ?? ''];
+  }
+
+  protected answersLine(mealId: string): string {
+    const answers = this.liveMeal(mealId)?.rsvps ?? {};
+    const ins = Object.keys(answers).filter((uid) => answers[uid] === 'in').map((uid) => this.memberName(uid).split(' ')[0]);
+    return ins.length ? `In: ${ins.join(', ')}` : 'Nobody has said yet';
+  }
+
+  protected answer(mealId: string, answer: Rsvp): void {
+    const uid = this.auth.user()?.uid;
+    if (!uid) return;
+    this.meals.rsvp(this.householdId(), mealId, uid, answer).catch((e) => this.toast.error(friendlyError(e)));
+  }
+
+  /** Whose turn it is: among people eating in (or everyone), who cooked least lately. */
+  protected turn(e: Editor) {
+    const members = this.household()?.memberIds ?? [];
+    if (members.length < 2) return null;
+    const answers = (e.mealId && this.liveMeal(e.mealId)?.rsvps) || {};
+    const ins = members.filter((uid) => answers[uid] === 'in');
+    return cookRota(ins.length ? ins : members, this.history(), e.date)[0] ?? null;
+  }
+
   protected open(date: string, slot: MealSlot, meal: Meal | undefined): void {
+    void this.meals
+      .recent(this.householdId(), addDays(date, -28))
+      .then((list) => this.history.set(list))
+      .catch(() => this.history.set([]));
     this.editor.set({
       mealId: meal?.id ?? null,
       date,

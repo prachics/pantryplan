@@ -100,4 +100,17 @@ export interface Meal {
   cookId: string | null;
   ingredients: Ingredient[];
   createdBy: string;
+  /** Who's eating in: { uid: 'in' | 'out' }. Missing means nobody has answered. */
+  rsvps?: Record<string, Rsvp>;
+}
+
+export type Rsvp = 'in' | 'out';
+
+export interface Activity {
+  id: string;
+  kind: string;
+  by: string;
+  text: string;
+  /** Milliseconds; null for a moment while the server stamps it. */
+  at: number | null;
 }

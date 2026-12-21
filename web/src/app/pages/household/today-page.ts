@@ -9,6 +9,8 @@ import { MealsService } from '../../core/meals.service';
 import type { FridgeItem, GroceryItem, Meal } from '../../core/models';
 import { FridgeService } from '../../core/fridge.service';
 import { fridgeRows } from '../../core/fridge-view';
+import { ActivityService, ago } from '../../core/activity.service';
+import type { Activity, Rsvp } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
 import { Doorstep } from '../../ui/doorstep';
@@ -43,6 +45,16 @@ import { Icon } from '../../ui/icon';
                     } @else { Nobody’s cooking yet }
                   </p>
                 </div>
+              </div>
+              <div class="flex items-center gap-2 border-t border-line px-5 py-3" data-testid="tonight-rsvp">
+                <span class="text-sm font-semibold">Eating in?</span>
+                <button type="button" class="h-8 rounded-full px-3 text-sm font-semibold ring-1 ring-line" [class]="myAnswer(d) === 'in' ? 'bg-basil-600 text-white ring-basil-600' : 'bg-card'"
+                  [attr.aria-pressed]="myAnswer(d) === 'in'" (click)="answer(d.id, 'in')">I'm in</button>
+                <button type="button" class="h-8 rounded-full px-3 text-sm font-semibold ring-1 ring-line" [class]="myAnswer(d) === 'out' ? 'bg-ink text-paper ring-ink' : 'bg-card'"
+                  [attr.aria-pressed]="myAnswer(d) === 'out'" (click)="answer(d.id, 'out')">Out</button>
+                <span class="ml-auto flex -space-x-1.5" aria-label="Eating in">
+                  @for (uid of eatingIn(d); track uid) { <app-avatar [name]="ctx.realName(uid)" [color]="ctx.colorOf(uid)" [size]="24" class="ring-2 ring-card rounded-full" /> }
+                </span>
               </div>
             } @else {
               <div class="p-5">
@@ -104,6 +116,21 @@ import { Icon } from '../../ui/icon';
             <h2 class="eyebrow mb-3">Who’s around</h2>
             <app-doorstep [size]="36" [showNames]="true" />
           </section>
+          <section class="card p-5" aria-label="Live" data-testid="feed">
+            <h2 class="eyebrow flex items-center gap-2">
+              <span class="relative flex size-2"><span class="absolute inline-flex size-full animate-ping rounded-full bg-tomato-500 opacity-60"></span><span class="relative inline-flex size-2 rounded-full bg-tomato-500"></span></span>
+              Live in the house
+            </h2>
+            @if (feed().length === 0) { <p class="mt-2 text-sm text-muted">Shop runs, bills and payments show up here as they happen.</p> }
+            <ul class="mt-2 space-y-2.5">
+              @for (a of feed(); track a.id) {
+                <li class="flex items-start gap-2.5 text-sm" data-testid="feed-item">
+                  <app-avatar [name]="ctx.realName(a.by)" [color]="ctx.colorOf(a.by)" [size]="22" />
+                  <span class="min-w-0 flex-1">{{ a.text }} <span class="block text-xs text-muted">{{ when(a.at) }}</span></span>
+                </li>
+              }
+            </ul>
+          </section>
           <section class="card p-5" aria-label="This week">
             <h2 class="eyebrow">This week</h2>
             <p class="mt-2 font-display text-3xl font-bold money">{{ weekMeals().length }} <span class="font-sans text-base font-medium text-muted">meals planned</span></p>
@@ -121,6 +148,8 @@ export class TodayPage {
   private readonly toast = inject(ToastService);
   protected readonly ctx = inject(HouseholdContext);
   private readonly fridge = inject(FridgeService);
+  private readonly activity = inject(ActivityService);
+  protected readonly feed = signal<Activity[]>([]);
 
   readonly householdId = input.required<string>();
 
@@ -158,8 +187,27 @@ export class TodayPage {
           this.list.watch(id, ({ items }) => this.items.set(items), fail),
           this.meals.watchWeek(id, startOfWeek(this.today), (list) => this.weekMeals.set(list), fail),
           this.fridge.watch(id, (list) => this.fridgeItems.set(list), fail),
+          this.activity.watch(id, (list) => this.feed.set(list), fail),
         ];
       });
     });
+  }
+
+  protected when(at: number | null): string {
+    return ago(at, this.ctx.now());
+  }
+
+  protected myAnswer(meal: Meal): Rsvp | undefined {
+    return meal.rsvps?.[this.auth.user()?.uid ?? ''];
+  }
+
+  protected eatingIn(meal: Meal): string[] {
+    return Object.entries(meal.rsvps ?? {}).filter(([, a]) => a === 'in').map(([uid]) => uid);
+  }
+
+  protected answer(mealId: string, answer: Rsvp): void {
+    const uid = this.auth.user()?.uid;
+    if (!uid) return;
+    this.meals.rsvp(this.householdId(), mealId, uid, answer).catch((e) => this.toast.error(friendlyError(e)));
   }
 }

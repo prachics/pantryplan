@@ -190,6 +190,18 @@ await asha.getByRole('button', { name: 'Used up Bananas' }).click();
 await asha.getByTestId('use-it-up').first().waitFor();
 await asha.waitForTimeout(3800);
 await asha.screenshot({ path: `${OUT}/fridge-desktop.png` });
+
+// Back on Today: say "I'm in" for tonight, with the live feed filling up
+await asha.getByRole('link', { name: 'Today', exact: true }).first().click();
+await ready(asha, 'today-greeting', /\w/);
+const rsvp = asha.getByTestId('tonight-rsvp');
+if (await rsvp.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+  await rsvp.getByRole('button', { name: "I'm in" }).click();
+  await rsvp.getByRole('button', { name: "I'm in", pressed: true }).waitFor();
+}
+await asha.getByTestId('feed-item').first().waitFor();
+await asha.waitForTimeout(800);
+await asha.screenshot({ path: `${OUT}/today-desktop.png` });
 await bp.getByRole('link', { name: 'Plan', exact: true }).last().click();
 await ready(bp, 'week-label', /\d/);
 await bp.waitForTimeout(600);

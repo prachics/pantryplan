@@ -2,6 +2,7 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Caller } from './lib/caller.js';
 import { generateInviteCode, normalizeInviteCode } from './lib/invite.js';
+import { logActivity } from './lib/activity.js';
 import { balanceBlocksLeaving } from './money.js';
 import { type Currency, DEFAULT_CURRENCY } from './shared/money.js';
 
@@ -89,6 +90,7 @@ export async function joinHousehold(
       memberIds: FieldValue.arrayUnion(caller.uid),
       [`members.${caller.uid}`]: { name: caller.name },
     });
+    logActivity(tx, householdRef, caller, 'joined', `${caller.name} moved in`);
     return { householdId, name: household.name };
   });
 }
@@ -125,6 +127,7 @@ export async function leaveHousehold(
       // If they were mid-shop, free the lock so someone else can go.
       ...(household.activeRun?.shopperId === caller.uid ? { activeRun: null } : {}),
     });
+    logActivity(tx, householdRef, caller, 'left', `${caller.name} moved out`);
     return null;
   });
 

@@ -28,3 +28,6 @@ button, a left rail on desktop.
   test rebuilds from the ledger.
 - Checkout is idempotent: the ledger entry's id is the run id.
 - Presence uses Firestore heartbeats: see decisions/presence.md.
+- Eating-in answers are a map on the meal (`rsvps.{uid}`) rather than a subcollection, so the
+  week view needs one listener; the rules let you change only your own key.
+- The live feed is written by the functions in the same transaction as each change.
