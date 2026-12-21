@@ -43,6 +43,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/household/meals-page').then((m) => m.MealsPage),
       },
       {
+        path: 'money',
+        title: 'House money · PantryPlan',
+        loadComponent: () => import('./pages/household/money-page').then((m) => m.MoneyPage),
+      },
+      {
         path: 'house',
         title: 'Household · PantryPlan',
         loadComponent: () => import('./pages/household/house-page').then((m) => m.HousePage),

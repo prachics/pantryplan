@@ -116,6 +116,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Money: the ledger and the balances cache are written only by Cloud Functions,
+    // in integer cents, inside one transaction. Members can read them.
+    match /households/{hid}/ledger/{entryId} {
+      allow read: if isMember(hid);
+      allow write: if false;
+    }
+    match /households/{hid}/balances/{docId} {
+      allow read: if isMember(hid);
+      allow write: if false;
+    }
+
     // Everything else, including inviteCodes, is closed to clients.
     match /{document=**} {
       allow read, write: if false;

@@ -75,6 +75,19 @@ import { Icon } from '../../ui/icon';
         </div>
 
         <div class="space-y-4">
+          <a routerLink="../money" class="card block p-5 hover:shadow-md" aria-label="House money" data-testid="today-money">
+            <h2 class="eyebrow flex items-center justify-between">House money <app-icon name="chevronRight" [size]="16" /></h2>
+            @if (ctx.myBalance() > 0) {
+              <p class="mt-2 font-display text-3xl font-bold money text-basil-700">+{{ ctx.money(ctx.myBalance()) }}</p>
+              <p class="mt-1 text-sm text-muted">The house owes you.</p>
+            } @else if (ctx.myBalance() < 0) {
+              <p class="mt-2 font-display text-3xl font-bold money text-tomato-600">{{ ctx.money(-ctx.myBalance()) }}</p>
+              <p class="mt-1 text-sm text-muted">You owe. Settle up when you can.</p>
+            } @else {
+              <p class="mt-2 font-display text-3xl font-bold">All square</p>
+              <p class="mt-1 text-sm text-muted">Nobody owes anybody.</p>
+            }
+          </a>
           <section class="card p-5" aria-label="Who’s around">
             <h2 class="eyebrow mb-3">Who’s around</h2>
             <app-doorstep [size]="36" [showNames]="true" />

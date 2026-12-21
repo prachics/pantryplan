@@ -171,9 +171,25 @@ test('one roommate goes shopping and the other adds a last-minute item', async (
   await ben.getByRole('button', { name: 'Tick off Bread' }).click();
   await ben.getByRole('button', { name: 'Tick off Lemons' }).click();
   await expect(asha.getByTestId('shop-progress')).toHaveText('2 of 2 in the basket');
+  // He types the total; the app previews the split, the Cloud Function does it for real.
   await ben.getByTestId('finish-shop').click();
-  await expect(ben).toHaveURL(/\/today$/);
+  await ben.getByTestId('checkout-total').fill('250');
+  await expect(ben.getByTestId('checkout-preview')).toContainText('₹125');
+  await ben.getByTestId('checkout-split').click();
+  await expect(ben).toHaveURL(/\/money$/);
+  await expect(ben.getByTestId('my-balance')).toContainText('The house owes you ₹125.');
+
+  // The run is over for Maya too, and she owes her half.
   await expect(asha.getByTestId('start-run')).toBeVisible();
   await asha.getByRole('link', { name: 'Leave shop mode' }).click();
   await expect(asha.getByTestId('run-banner')).toHaveCount(0);
+  await expect(asha.getByTestId('today-money')).toContainText('₹125');
+
+  // She pays him back and records it; both are square.
+  await asha.getByTestId('today-money').click();
+  await expect(asha.getByTestId('transfer')).toContainText('You pay Ravi');
+  await asha.getByTestId('record-payment').click();
+  await expect(asha.getByTestId('all-square')).toBeVisible();
+  await expect(ben.getByTestId('my-balance')).toHaveText("You're all square.");
+  await expect(ben.getByTestId('entry')).toHaveCount(2);
 });

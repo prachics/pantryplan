@@ -1,4 +1,5 @@
 import type { Category } from '@shared/categories';
+import type { Currency } from '@shared/money';
 
 export interface Household {
   id: string;
@@ -9,6 +10,35 @@ export interface Household {
   inviteCode: string;
   /** Set while someone is on a shop run; the lock is taken by a Cloud Function. */
   activeRun: ActiveRun | null;
+  /** Missing on households made before money existed: treat as INR. */
+  currency?: Currency;
+}
+
+export interface LedgerLine {
+  id: string;
+  name: string;
+  cents: number;
+  shares: Record<string, number>;
+  priced: boolean;
+}
+
+/** One row of the house money history. Append-only: mistakes get a 'reversal' entry. */
+export interface LedgerEntry {
+  id: string;
+  kind: 'bill' | 'settlement' | 'reversal';
+  totalCents: number;
+  currency: Currency;
+  deltas: Record<string, number>;
+  createdBy: string;
+  /** Milliseconds; null for a moment while the server stamps it. */
+  createdAt: number | null;
+  paidBy?: string;
+  paidByName?: string;
+  owed?: Record<string, number>;
+  lines?: LedgerLine[];
+  from?: string;
+  to?: string;
+  reverses?: string;
 }
 
 export interface ActiveRun {

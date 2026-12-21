@@ -2,6 +2,8 @@ import { FieldValue, type Firestore } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import type { Caller } from './lib/caller.js';
 import { generateInviteCode, normalizeInviteCode } from './lib/invite.js';
+import { balanceBlocksLeaving } from './money.js';
+import { type Currency, DEFAULT_CURRENCY } from './shared/money.js';
 
 export const MAX_MEMBERS = 12;
 const MAX_NAME = 40;
@@ -13,6 +15,7 @@ interface HouseholdDoc {
   members: Record<string, { name: string }>;
   inviteCode: string;
   activeRun?: { id: string; shopperId: string } | null;
+  currency?: Currency;
 }
 
 export async function createHousehold(
@@ -42,6 +45,8 @@ export async function createHousehold(
         memberIds: [caller.uid],
         members: { [caller.uid]: { name: caller.name } },
         inviteCode: code,
+        currency: DEFAULT_CURRENCY,
+        activeRun: null,
         createdAt: FieldValue.serverTimestamp(),
       });
       return code;
@@ -105,6 +110,11 @@ export async function leaveHousehold(
     if (!household || !household.memberIds.includes(caller.uid)) {
       throw new HttpsError('not-found', "You're not in that household.");
     }
+    const balances = (await tx.get(householdRef.collection('balances').doc('current'))).get('cents') as
+      | Record<string, number>
+      | undefined;
+    const blocked = balanceBlocksLeaving(balances?.[caller.uid] ?? 0, household.currency ?? DEFAULT_CURRENCY);
+    if (blocked) throw new HttpsError('failed-precondition', blocked);
     const remaining = household.memberIds.filter((id) => id !== caller.uid);
     if (remaining.length === 0) return household;
     tx.update(householdRef, {

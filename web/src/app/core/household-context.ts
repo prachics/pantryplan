@@ -6,6 +6,8 @@ import { roommateColor } from './colors';
 import { HouseholdsService } from './households.service';
 import type { Household } from './models';
 import { isOnline, type Presence, PresenceService } from './presence.service';
+import { MoneyService } from './money.service';
+import { type Currency, DEFAULT_CURRENCY, formatMoney } from '@shared/money';
 
 export interface Roommate {
   uid: string;
@@ -27,11 +29,17 @@ export class HouseholdContext {
   private readonly auth = inject(AuthService);
   private readonly presence = inject(PresenceService);
   private readonly router = inject(Router);
+  private readonly moneyService = inject(MoneyService);
 
   readonly id = signal<string>('');
   readonly household = computed<Household | undefined>(() => this.households.households().find((h) => h.id === this.id()));
   private readonly beats = signal<Presence[]>([]);
   private readonly section = signal('today');
+
+  readonly currency = computed<Currency>(() => this.household()?.currency ?? DEFAULT_CURRENCY);
+  /** Live balances in cents. Positive = the house owes you. */
+  readonly balances = signal<Record<string, number>>({});
+  readonly myBalance = computed(() => this.balances()[this.auth.user()?.uid ?? ''] ?? 0);
 
   /** The shop run in progress, if anyone is at the shop. */
   readonly activeRun = computed(() => this.household()?.activeRun ?? null);
@@ -79,6 +87,7 @@ export class HouseholdContext {
         if (!id || !uid || !ready) return;
         stops.push(this.presence.watch(id, (list) => this.beats.set(list)));
         stops.push(this.presence.announce(id, uid, () => this.section()));
+        stops.push(this.moneyService.watchBalances(id, (cents) => this.balances.set(cents)));
       });
     });
   }
@@ -96,6 +105,17 @@ export class HouseholdContext {
   /** The person's own name, never "You" (for avatars). */
   realName(uid: string | null | undefined, fallback = '?'): string {
     return this.person(uid)?.name ?? fallback;
+  }
+
+  money(cents: number): string {
+    return formatMoney(cents, this.currency());
+  }
+
+  /** First name only, or "You". */
+  short(uid: string | null | undefined): string {
+    const r = this.person(uid);
+    if (!r) return 'Someone';
+    return r.isMe ? 'You' : r.name.split(' ')[0] ?? r.name;
   }
 
   colorOf(uid: string | null | undefined): string {
