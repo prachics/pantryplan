@@ -1,0 +1,72 @@
+@import 'tailwindcss';
+
+/* PantryPlan design tokens. Warm paper background, basil green, tomato accent. */
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fraunces', ui-serif, Georgia, serif;
+
+  --color-paper: #fbf7f0;
+  --color-card: #ffffff;
+  --color-ink: #1d2b24;
+  --color-muted: #5f6f66;
+  --color-line: #e8e1d4;
+
+  --color-basil-50: #eef6f0;
+  --color-basil-100: #d7eadc;
+  --color-basil-500: #2f7d4f;
+  --color-basil-600: #256841;
+  --color-basil-700: #1d5334;
+
+  --color-tomato-50: #fdeee9;
+  --color-tomato-500: #e0563a;
+  --color-tomato-600: #c4452b;
+
+  --color-saffron-100: #fbefc9;
+  --color-saffron-500: #e0a526;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply min-h-dvh font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-basil-500);
+    outline-offset: 2px;
+  }
+}
+
+/* Reusable building blocks. @utility (not @layer) so they can be combined with @apply. */
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition
+    disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-basil-600 text-white shadow-sm hover:bg-basil-700;
+}
+@utility btn-secondary {
+  @apply btn border border-line bg-card text-ink hover:bg-basil-50;
+}
+@utility btn-ghost {
+  @apply btn text-muted hover:bg-basil-50 hover:text-ink;
+}
+@utility btn-danger {
+  @apply btn border border-tomato-500/30 bg-tomato-50 text-tomato-600 hover:bg-tomato-500 hover:text-white;
+}
+@utility field {
+  @apply min-h-11 w-full rounded-xl border border-line bg-card px-3.5 text-base text-ink placeholder:text-muted/70
+    focus:border-basil-500 focus:ring-2 focus:ring-basil-500/20 focus:outline-none;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-ink;
+}
+@utility card {
+  @apply rounded-2xl border border-line bg-card shadow-[0_1px_2px_rgba(29,43,36,0.04)];
+}
+@utility eyebrow {
+  @apply text-xs font-semibold tracking-wider text-muted uppercase;
+}
