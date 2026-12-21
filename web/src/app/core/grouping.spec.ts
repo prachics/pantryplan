@@ -4,7 +4,7 @@ import type { GroceryItem } from './models';
 function item(id: string, extra: Partial<GroceryItem>): GroceryItem {
   return {
     id, name: id, quantity: '', category: 'other', checked: false, checkedBy: null,
-    addedBy: 'a', addedByName: 'A', createdAt: 0, pending: false, ...extra,
+    addedBy: 'a', addedByName: 'A', sharers: [], createdAt: 0, pending: false, ...extra,
   };
 }
 

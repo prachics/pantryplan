@@ -50,6 +50,7 @@ export class ListService {
               addedBy: data['addedBy'],
               addedByName: data['addedByName'] ?? '',
               mealId: data['mealId'],
+              sharers: Array.isArray(data['sharers']) ? (data['sharers'] as string[]) : [],
               createdAt: created ? created.toMillis() : null,
               pending: d.metadata.hasPendingWrites,
             } satisfies GroceryItem;
@@ -63,7 +64,7 @@ export class ListService {
   // Writes don't wait for the server: Firestore applies them locally at once (so the UI
   // updates instantly, even offline) and syncs in the background.
 
-  add(householdId: string, user: AppUser, name: string, quantity: string, category?: Category): void {
+  add(householdId: string, user: AppUser, name: string, quantity: string, category?: Category, sharers: string[] = []): void {
     void addDoc(this.items(householdId), {
       name: name.trim(),
       quantity: quantity.trim(),
@@ -72,6 +73,7 @@ export class ListService {
       checkedBy: null,
       addedBy: user.uid,
       addedByName: user.name.slice(0, 60),
+      sharers,
       createdAt: serverTimestamp(),
     });
   }
@@ -82,6 +84,11 @@ export class ListService {
 
   update(householdId: string, item: GroceryItem, changes: Partial<Pick<GroceryItem, 'name' | 'quantity' | 'category'>>) {
     return updateDoc(doc(this.items(householdId), item.id), changes);
+  }
+
+  /** Only the person who added the item may change who it's for (the rules enforce it). */
+  setSharers(householdId: string, item: GroceryItem, sharers: string[]): Promise<void> {
+    return updateDoc(doc(this.items(householdId), item.id), { sharers });
   }
 
   remove(householdId: string, item: GroceryItem): Promise<void> {

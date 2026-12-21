@@ -31,7 +31,7 @@ describe('addMealToList', () => {
     expect(result).toEqual({ added: 2, skipped: [] });
     const items = await db.collection(`households/${householdId}/items`).orderBy('name').get();
     expect(items.docs.map((d) => d.data())).toEqual([
-      expect.objectContaining({ name: 'Chicken thighs', quantity: '500 g', category: 'meat', checked: false, addedBy: 'ben', addedByName: 'Ben', mealId }),
+      expect.objectContaining({ name: 'Chicken thighs', quantity: '500 g', category: 'meat', checked: false, addedBy: 'ben', addedByName: 'Ben', mealId, sharers: [] }),
       expect.objectContaining({ name: 'Onions', quantity: '2', category: 'produce', checked: false, mealId }),
     ]);
   });

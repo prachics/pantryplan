@@ -188,3 +188,47 @@ describe('presence', () => {
     await assertFails(setDoc(doc(as('chen'), `households/${H}/presence/chen`), beat()));
   });
 });
+
+describe('house, mine and for-specific items', () => {
+  const items = (uid: string) => collection(as(uid), `households/${H}/items`);
+
+  it('an item can be for the whole house, just me, or named roommates', async () => {
+    await assertSucceeds(addDoc(items('ben'), newItem('ben', { sharers: [] })));
+    await assertSucceeds(addDoc(items('ben'), newItem('ben', { sharers: ['ben'] })));
+    await assertSucceeds(addDoc(items('ben'), newItem('ben', { sharers: ['ben', 'asha'] })));
+  });
+
+  it('you cannot share an item with someone outside the household', async () => {
+    await assertFails(addDoc(items('ben'), newItem('ben', { sharers: ['ben', 'chen'] })));
+    await assertFails(addDoc(items('ben'), newItem('ben', { sharers: 'ben' })));
+  });
+
+  it('only the person who added an item can change who it is for', async () => {
+    await assertSucceeds(updateDoc(doc(as('asha'), `households/${H}/items/milk`), { sharers: ['asha'] }));
+    await assertFails(updateDoc(doc(as('ben'), `households/${H}/items/milk`), { sharers: ['ben'] }));
+    // ...but anyone can still tick it off.
+    await assertSucceeds(updateDoc(doc(as('ben'), `households/${H}/items/milk`), { checked: true, checkedBy: 'ben' }));
+  });
+
+  it("a roommate can't delete your personal item, but can delete a house one", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `households/${H}/items/protein`), {
+        name: 'Protein yoghurt', quantity: '', category: 'dairy', checked: false, checkedBy: null,
+        addedBy: 'asha', addedByName: 'Asha', createdAt: Timestamp.now(), sharers: ['asha'],
+      });
+    });
+    await assertFails(deleteDoc(doc(as('ben'), `households/${H}/items/protein`)));
+    await assertSucceeds(deleteDoc(doc(as('asha'), `households/${H}/items/protein`)));
+    await assertSucceeds(deleteDoc(doc(as('ben'), `households/${H}/items/milk`)));
+  });
+
+  it('once your personal item is ticked off, whoever clears the basket can remove it', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `households/${H}/items/protein`), {
+        name: 'Protein yoghurt', quantity: '', category: 'dairy', checked: true, checkedBy: 'ben',
+        addedBy: 'asha', addedByName: 'Asha', createdAt: Timestamp.now(), sharers: ['asha'],
+      });
+    });
+    await assertSucceeds(deleteDoc(doc(as('ben'), `households/${H}/items/protein`)));
+  });
+});

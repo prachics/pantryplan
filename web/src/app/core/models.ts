@@ -19,6 +19,8 @@ export interface GroceryItem {
   addedBy: string;
   addedByName: string;
   mealId?: string;
+  /** Who it's for: [] = the whole house, [addedBy] = just them, else those people. See core/sharing.ts. */
+  sharers: string[];
   /** Milliseconds; null until the server stamps a brand-new item. */
   createdAt: number | null;
   /** True while this change is only on this device and not yet saved to the server. */
