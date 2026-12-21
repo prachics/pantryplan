@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { createHousehold, joinHousehold, leaveHousehold } from './households.js';
-import { checkoutRun, recordSettlement, reverseEntry, setCurrency } from './money.js';
+import { addExpense, checkoutRun, recordSettlement, reverseEntry, setCurrency } from './money.js';
 import { startRun } from './runs.js';
 import { asha, ben, chen, clearFirestore, emulatorDb } from './test/emulator.js';
 
@@ -187,4 +187,75 @@ it('replaying the ledger always gives the cached balances', async () => {
   }
   expect(replayed).toEqual(await balances(hid));
   expect(sum(replayed)).toBe(0);
+});
+
+describe('addExpense', () => {
+  it('splits rent equally, records who paid, and updates balances', async () => {
+    const hid = await flat();
+    const res = await addExpense(db, asha, {
+      householdId: hid, title: '  December   rent ', totalCents: 300_000, paidBy: 'asha', key: 'rent-dec-0001',
+      split: { mode: 'equal', members: ['asha', 'ben', 'chen'] },
+    });
+    expect(res.owed).toEqual({ asha: 100_000, ben: 100_000, chen: 100_000 });
+    const entry = (await db.doc(`households/${hid}/ledger/exp_rent-dec-0001`).get()).data();
+    expect(entry).toMatchObject({ kind: 'expense', title: 'December rent', splitMode: 'equal', paidBy: 'asha', paidByName: 'Asha', totalCents: 300_000 });
+    expect(await balances(hid)).toEqual({ asha: 200_000, ben: -100_000, chen: -100_000 });
+    const feed = await db.collection(`households/${hid}/activity`).where('kind', '==', 'expense').get();
+    expect(feed.docs[0]?.get('text')).toBe('Asha paid ₹3,000 for December rent');
+  });
+
+  it('anyone can log it for whoever paid, and only the people in the split owe', async () => {
+    const hid = await flat();
+    await addExpense(db, chen, {
+      householdId: hid, title: 'Pizza', totalCents: 1001, paidBy: 'ben', key: 'pizza-00001',
+      split: { mode: 'equal', members: ['ben', 'chen'] },
+    });
+    const b = await balances(hid);
+    expect(b['asha'] ?? 0).toBe(0);
+    expect(sum(b)).toBe(0);
+    expect((b['ben'] ?? 0) > 0 && (b['chen'] ?? 0) < 0).toBe(true);
+  });
+
+  it('takes exact amounts and refuses ones that do not add up', async () => {
+    const hid = await flat();
+    await addExpense(db, ben, {
+      householdId: hid, title: 'Electricity', totalCents: 9000, paidBy: 'ben', key: 'power-00001',
+      split: { mode: 'exact', shares: { asha: 5000, ben: 2500, chen: 1500 } },
+    });
+    expect(await balances(hid)).toEqual({ asha: -5000, ben: 6500, chen: -1500 });
+    await expect(
+      addExpense(db, ben, { householdId: hid, title: 'Wifi', totalCents: 9000, paidBy: 'ben', key: 'wifi-000001', split: { mode: 'exact', shares: { asha: 100 } } }),
+    ).rejects.toThrow('The amounts add up to ₹89 less than the total. Give someone the rest.');
+  });
+
+  it('the same key adds it once', async () => {
+    const hid = await flat();
+    const args = { householdId: hid, title: 'Gas', totalCents: 600, paidBy: 'asha', key: 'gas-0000001', split: { mode: 'equal', members: ['asha', 'ben', 'chen'] } };
+    await Promise.all([addExpense(db, asha, args), addExpense(db, asha, args)]);
+    expect((await addExpense(db, asha, args)).alreadyDone).toBe(true);
+    expect((await db.collection(`households/${hid}/ledger`).get()).size).toBe(1);
+    expect(await balances(hid)).toEqual({ asha: 400, ben: -200, chen: -200 });
+  }, 20_000);
+
+  it('checks the input with plain messages', async () => {
+    const hid = await flat();
+    const ok = { householdId: hid, title: 'Rent', totalCents: 100, paidBy: 'asha', key: 'check-00001', split: { mode: 'equal', members: ['asha'] } };
+    await expect(addExpense(db, asha, { ...ok, title: ' ' })).rejects.toThrow('Say what it was for, like "Rent" or "Pizza".');
+    await expect(addExpense(db, asha, { ...ok, totalCents: 0 })).rejects.toThrow('The amount must be more than zero.');
+    await expect(addExpense(db, asha, { ...ok, paidBy: 'zoe' })).rejects.toThrow('Pick who paid: someone in the household.');
+    await expect(addExpense(db, asha, { ...ok, split: { mode: 'equal', members: ['zoe'] } })).rejects.toThrow('Someone in the split has left the household.');
+    await expect(addExpense(db, asha, { ...ok, split: { mode: 'thirds' } })).rejects.toThrow('Say how to split it: equally, or exact amounts.');
+    await expect(addExpense(db, asha, { ...ok, key: 'x' })).rejects.toThrow('Missing expense key.');
+  });
+
+  it('can be undone, and a partial payment leaves the rest owing', async () => {
+    const hid = await flat();
+    await addExpense(db, asha, { householdId: hid, title: 'Takeout', totalCents: 3000, paidBy: 'asha', key: 'food-000001', split: { mode: 'equal', members: ['asha', 'ben', 'chen'] } });
+    await recordSettlement(db, ben, { householdId: hid, from: 'ben', to: 'asha', cents: 400, key: 'part-pay-001' });
+    expect(await balances(hid)).toEqual({ asha: 1600, ben: -600, chen: -1000 });
+    await reverseEntry(db, asha, { householdId: hid, entryId: 'exp_food-000001' });
+    expect(await balances(hid)).toEqual({ asha: -400, ben: 400, chen: 0 });
+    const undo = await db.collection(`households/${hid}/activity`).where('kind', '==', 'undo').get();
+    expect(undo.docs[0]?.get('text')).toBe('Asha undid "Takeout" of ₹30');
+  });
 });

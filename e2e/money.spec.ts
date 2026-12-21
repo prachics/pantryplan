@@ -142,3 +142,71 @@ test('three roommates split two shops like Splitwise, then settle up', async ({ 
   await expect(asha.getByTestId('all-square')).toBeVisible();
   await snap(ben, '4-all-square');
 });
+
+test('rent, takeout and a partial payment, like Splitwise', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const asha = await signUp(browser, 'Rhea');
+  await asha.getByLabel('Household name').fill('Flat 12');
+  await asha.getByRole('button', { name: 'Create household' }).click();
+  await expect(asha).toHaveURL(/\/h\/.+\/today/);
+  const base = asha.url().replace(/\/today$/, '');
+  const code = (await asha.getByTestId('invite-code').first().textContent())?.trim() ?? '';
+  await go(asha, base, 'money');
+  await asha.getByTestId('currency').selectOption('USD');
+  const ben = await signUp(browser, 'Sam');
+  await join(ben, code);
+  const chen = await signUp(browser, 'Tara');
+  await join(chen, code);
+  await go(ben, base, 'money');
+  await go(chen, base, 'money');
+  await asha.reload();
+  await expect(asha.getByTestId('balance')).toHaveCount(3);
+
+  // Rhea paid $2,400 rent, split equally three ways.
+  await asha.getByTestId('add-expense').click();
+  const sheet = asha.getByTestId('expense-sheet');
+  await sheet.getByTestId('expense-title').fill('December rent');
+  await sheet.getByTestId('expense-amount').fill('2,400');
+  await expect(sheet.getByTestId('expense-hint')).toHaveText('Split between 3 people.');
+  await expect(sheet.getByTestId('expense-person').filter({ hasText: 'Sam' })).toContainText('$800');
+  await snap(asha, '5-add-expense');
+  await sheet.getByTestId('expense-save').click();
+  await expect(sheet).toHaveCount(0);
+  await expect(ben.getByTestId('my-balance')).toContainText('You owe the house $800.');
+  await expect(ben.getByTestId('entry').first()).toContainText('Rhea paid for December rent');
+
+  // Sam logs takeout that Tara paid, Rhea wasn't there: exact amounts, and the sheet catches a mistake.
+  await ben.getByTestId('add-expense').click();
+  const s2 = ben.getByTestId('expense-sheet');
+  await s2.getByTestId('expense-title').fill('Thai takeout');
+  await s2.getByTestId('expense-amount').fill('45');
+  await s2.getByTestId('expense-paid-by').selectOption({ label: 'Tara' });
+  await s2.getByTestId('split-exact').click();
+  await s2.getByLabel('Share of you').fill('25');
+  await s2.getByLabel('Share of Tara').fill('15');
+  await expect(s2.getByTestId('expense-hint')).toHaveText('The amounts add up to $5 less than the total. Give someone the rest.');
+  await expect(s2.getByTestId('expense-save')).toBeDisabled();
+  await s2.getByLabel('Share of Tara').fill('20');
+  await s2.getByTestId('expense-save').click();
+  await expect(chen.getByTestId('entry').first()).toContainText('You paid for Thai takeout');
+  // Rhea +1600; Sam −800 −25 = −825; Tara −800 +45 −20 = −775.
+  await expect(asha.getByTestId('my-balance')).toContainText('The house owes you $1,600.');
+  await expect(ben.getByTestId('my-balance')).toContainText('You owe the house $825.');
+
+  // Sam pays Rhea part of it: $300 now.
+  const toRhea = ben.getByTestId('transfer').filter({ hasText: 'You pay Rhea' });
+  await toRhea.getByTestId('record-part').click();
+  await ben.getByTestId('part-amount').fill('900');
+  await ben.getByTestId('part-save').click();
+  await expect(ben.getByRole('alert').filter({ hasText: 'more than the' })).toBeVisible();
+  await ben.getByTestId('part-amount').fill('300');
+  await ben.getByTestId('part-save').click();
+  await expect(ben.getByTestId('my-balance')).toContainText('You owe the house $525.');
+  await expect(asha.getByTestId('my-balance')).toContainText('The house owes you $1,300.');
+  await snap(ben, '6-partial-payment');
+
+  // The rent was wrong: Rhea undoes it, and only the takeout and the payment remain.
+  await asha.getByTestId('entry').filter({ hasText: 'December rent' }).getByTestId('reverse').click();
+  await expect(asha.getByTestId('my-balance')).toContainText('You owe the house $300.');
+  await expect(chen.getByTestId('my-balance')).toContainText('The house owes you $25.');
+});

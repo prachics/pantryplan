@@ -12,15 +12,17 @@ import {
   CURRENCIES,
   type Currency,
   DEFAULT_CURRENCY,
+  type ExpenseSplit,
   formatMoney,
   MAX_BILL_CENTS,
   splitBill,
+  splitExpense,
 } from './shared/money.js';
 
 /**
  * The house money. Two documents per household:
- * - ledger/{entryId}: append-only. A bill (from a checkout), a settlement ("Ben paid Asha"),
- *   or a reversal of an earlier entry. Never edited, so the history can always be trusted.
+ * - ledger/{entryId}: append-only. A bill (from a checkout), an expense (rent, a bill, takeout),
+ *   a settlement ("Ben paid Asha"), or a reversal of an earlier entry. Never edited, so the history can always be trusted.
  * - balances/current: { cents: { uid: n } }, a cache of the ledger. Positive = the house owes
  *   you. Every write to the ledger updates it in the same transaction.
  */
@@ -172,6 +174,70 @@ export async function checkoutRun(
 }
 
 /**
+ * Add an expense that isn't a shop run: rent, the electricity bill, takeout. Anyone in the
+ * house can add one for whoever paid. `key` comes from the app, so a double tap adds it once.
+ */
+export async function addExpense(db: Firestore, caller: Caller, data: unknown): Promise<{ entryId: string; owed: Record<string, number>; alreadyDone: boolean }> {
+  const input = (data ?? {}) as { householdId?: unknown; title?: unknown; totalCents?: unknown; paidBy?: unknown; split?: unknown; key?: unknown };
+  const household = await requireMember(db, caller.uid, input.householdId);
+  const title = typeof input.title === 'string' ? input.title.trim().replace(/\s+/g, ' ') : '';
+  if (!title) throw new HttpsError('invalid-argument', 'Say what it was for, like "Rent" or "Pizza".');
+  if (title.length > 60) throw new HttpsError('invalid-argument', 'Keep the name under 60 characters.');
+  const totalCents = wholeCents(input.totalCents, 'The amount');
+  if (totalCents === 0) throw new HttpsError('invalid-argument', 'The amount must be more than zero.');
+  const paidBy = input.paidBy;
+  if (typeof paidBy !== 'string' || !household.memberIds.includes(paidBy)) {
+    throw new HttpsError('invalid-argument', 'Pick who paid: someone in the household.');
+  }
+  const { key } = input;
+  if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{8,40}$/.test(key)) throw new HttpsError('invalid-argument', 'Missing expense key. Refresh and try again.');
+  const split = input.split as ExpenseSplit | undefined;
+  const people =
+    split?.mode === 'equal' && Array.isArray(split.members)
+      ? split.members
+      : split?.mode === 'exact' && split.shares && typeof split.shares === 'object' && !Array.isArray(split.shares)
+        ? Object.keys(split.shares)
+        : null;
+  if (!people) throw new HttpsError('invalid-argument', 'Say how to split it: equally, or exact amounts.');
+  if (people.some((uid) => typeof uid !== 'string' || !household.memberIds.includes(uid))) {
+    throw new HttpsError('failed-precondition', 'Someone in the split has left the household. Refresh and try again.');
+  }
+
+  const r = refs(db, input.householdId as string);
+  const entryId = `exp_${key}`;
+  return db.runTransaction(async (tx) => {
+    const [entrySnap, balancesSnap, householdSnap] = await Promise.all([tx.get(r.ledger.doc(entryId)), tx.get(r.balances), tx.get(r.household)]);
+    if (entrySnap.exists) return { entryId, owed: (entrySnap.get('owed') ?? {}) as Record<string, number>, alreadyDone: true };
+    const currency = currencyOf(householdSnap.data());
+    let owed: Record<string, number>;
+    try {
+      owed = splitExpense(totalCents, split as ExpenseSplit, seedFrom(key), currency);
+    } catch (e) {
+      throw new HttpsError('invalid-argument', (e as Error).message);
+    }
+    const deltas = billDeltas(paidBy, totalCents, owed);
+    const members = (householdSnap.get('members') ?? {}) as Record<string, { name: string }>;
+    const payerName = members[paidBy]?.name ?? 'Someone';
+    tx.create(r.ledger.doc(entryId), {
+      kind: 'expense',
+      title,
+      splitMode: (split as ExpenseSplit).mode,
+      paidBy,
+      paidByName: payerName,
+      totalCents,
+      currency,
+      owed,
+      deltas,
+      createdBy: caller.uid,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+    applyDeltas(tx, r.balances, (balancesSnap.get('cents') ?? {}) as Deltas, deltas);
+    logActivity(tx, r.household, caller, 'expense', `${payerName} paid ${formatMoney(totalCents, currency)} for ${title}`);
+    return { entryId, owed, alreadyDone: false };
+  });
+}
+
+/**
  * Record a payment between roommates ("Ben paid Asha ₹300"). Either of the two can record it.
  * `key` comes from the app, so pressing the button twice records one payment, not two.
  */
@@ -232,7 +298,7 @@ export async function reverseEntry(db: Firestore, caller: Caller, data: unknown)
     const [original, existing, balancesSnap] = await Promise.all([tx.get(originalRef), tx.get(r.ledger.doc(reversalId)), tx.get(r.balances)]);
     if (existing.exists) return { entryId: reversalId, alreadyDone: true };
     if (!original.exists) throw new HttpsError('not-found', 'That entry is gone. Refresh the page.');
-    if (original.get('kind') === 'reversal') throw new HttpsError('failed-precondition', "An undo can't be undone. Record a new bill or payment instead.");
+    if (original.get('kind') === 'reversal') throw new HttpsError('failed-precondition', "An undo can't be undone. Add the expense or payment again instead.");
     const allowed = [original.get('createdBy'), original.get('paidBy'), original.get('from'), original.get('to')];
     if (!allowed.includes(caller.uid)) {
       throw new HttpsError('permission-denied', 'Only the person who recorded this, or who paid, can undo it.');
@@ -249,7 +315,8 @@ export async function reverseEntry(db: Firestore, caller: Caller, data: unknown)
       createdAt: FieldValue.serverTimestamp(),
     });
     applyDeltas(tx, r.balances, (balancesSnap.get('cents') ?? {}) as Deltas, deltas);
-    const what = original.get('kind') === 'bill' ? 'a shop bill' : 'a payment';
+    const kind = original.get('kind');
+    const what = kind === 'bill' ? 'a shop bill' : kind === 'expense' ? `"${String(original.get('title'))}"` : 'a payment';
     logActivity(tx, r.household, caller, 'undo', `${caller.name} undid ${what} of ${formatMoney(Number(original.get('totalCents') ?? 0), (original.get('currency') ?? DEFAULT_CURRENCY) as Currency)}`);
     return { entryId: reversalId, alreadyDone: false };
   });

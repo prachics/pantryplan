@@ -260,6 +260,7 @@ describe('money', () => {
     await assertFails(getDoc(doc(as('chen'), `households/${H}/balances/current`)));
     await assertFails(setDoc(doc(as('asha'), `households/${H}/balances/current`), { cents: { asha: 1000 } }));
     await assertFails(setDoc(doc(as('asha'), `households/${H}/ledger/fake`), { kind: 'settlement', totalCents: 1 }));
+    await assertFails(setDoc(doc(as('asha'), `households/${H}/ledger/exp_fake`), { kind: 'expense', title: 'Rent', totalCents: 1 }));
     await assertFails(updateDoc(doc(as('ben'), `households/${H}/ledger/r1`), { totalCents: 1 }));
     await assertFails(deleteDoc(doc(as('ben'), `households/${H}/ledger/r1`)));
   });

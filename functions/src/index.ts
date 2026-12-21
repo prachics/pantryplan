@@ -22,6 +22,7 @@ export const addMealToList = onCall((req) => meals.addMealToList(db, callerFrom(
 export const startRun = onCall((req) => runs.startRun(db, callerFrom(req.auth), req.data));
 export const cancelRun = onCall((req) => runs.cancelRun(db, callerFrom(req.auth), req.data));
 export const checkoutRun = onCall((req) => money.checkoutRun(db, callerFrom(req.auth), req.data));
+export const addExpense = onCall((req) => money.addExpense(db, callerFrom(req.auth), req.data));
 export const recordSettlement = onCall((req) => money.recordSettlement(db, callerFrom(req.auth), req.data));
 export const reverseEntry = onCall((req) => money.reverseEntry(db, callerFrom(req.auth), req.data));
 export const setCurrency = onCall((req) => money.setCurrency(db, callerFrom(req.auth), req.data));

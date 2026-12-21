@@ -42,7 +42,7 @@ export interface LedgerLine {
 /** One row of the house money history. Append-only: mistakes get a 'reversal' entry. */
 export interface LedgerEntry {
   id: string;
-  kind: 'bill' | 'settlement' | 'reversal';
+  kind: 'bill' | 'expense' | 'settlement' | 'reversal';
   totalCents: number;
   currency: Currency;
   deltas: Record<string, number>;
@@ -51,6 +51,9 @@ export interface LedgerEntry {
   createdAt: number | null;
   paidBy?: string;
   paidByName?: string;
+  /** Expenses only: what it was for, and how it was split. */
+  title?: string;
+  splitMode?: 'equal' | 'exact';
   owed?: Record<string, number>;
   lines?: LedgerLine[];
   from?: string;

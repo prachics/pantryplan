@@ -50,7 +50,7 @@ v2 added runs, money, the fridge, eating-in answers and the live feed. Money is 
 | `households/{hid}/meals/{mealId}` | date (YYYY-MM-DD), slot, title, cookId?, ingredients[{name, quantity}], rsvps{uid: in or out}, createdBy, createdAt | Members (rsvps: only your own answer) |
 | `households/{hid}/presence/{uid}` | view, lastSeen (server time) | That user |
 | `households/{hid}/runs/{runId}` | shopperId, shopperName, status (shopping, cancelled, done), startedAt, endedAt, totalCents?, ledgerId? | Functions only |
-| `households/{hid}/ledger/{entryId}` | kind (bill, settlement, reversal), totalCents, currency, deltas{uid: cents}, owed?, lines?, paidBy?, from?, to?, reverses?, createdBy, createdAt. Append-only; a bill's id is its run id | Functions only |
+| `households/{hid}/ledger/{entryId}` | kind (bill, expense, settlement, reversal), totalCents, currency, deltas{uid: cents}, owed?, lines?, title?, splitMode? (equal, exact), paidBy?, paidByName?, from?, to?, reverses?, createdBy, createdAt. Append-only; a bill's id is its run id, an expense's is `exp_<key>` | Functions only |
 | `households/{hid}/balances/current` | cents{uid: n} (positive = the house owes you; sums to 0), updatedAt | Functions only |
 | `households/{hid}/fridge/{itemId}` | name, quantity, category, shelfDays, sharers, boughtBy, runId, boughtAt, status (in, used, binned), statusBy, statusAt | Checkout fills it; members change only status |
 | `households/{hid}/activity/{id}` | kind, by, byName, text, at | Functions only |
@@ -65,7 +65,8 @@ v2 added runs, money, the fridge, eating-in answers and the live feed. Money is 
 | `addMealToList` | `{ householdId, mealId }` | Adds the meal's ingredients to the list, skipping ones already there |
 | `startRun` / `cancelRun` | `{ householdId[, runId] }` | Takes or frees the one-run-at-a-time lock (`activeRun`) in a transaction; stale after 6 hours |
 | `checkoutRun` | `{ householdId, runId, totalCents, prices? }` | Splits the bill to the cent, writes the ledger entry and balances, moves food to the fridge, ends the run. Idempotent |
-| `recordSettlement` | `{ householdId, from, to, cents, key }` | Records a payment between two roommates. Idempotent by key |
+| `addExpense` | `{ householdId, title, totalCents, paidBy, split: { mode: 'equal', members } or { mode: 'exact', shares }, key }` | Adds a non-grocery expense (rent, bills, takeout) for whoever paid, split equally or by exact amounts. Idempotent by key |
+| `recordSettlement` | `{ householdId, from, to, cents, key }` | Records a payment between two roommates, in full or in part. Idempotent by key |
 | `reverseEntry` | `{ householdId, entryId }` | Undoes an entry by adding its opposite |
 | `setCurrency` | `{ householdId, currency }` | Changes the currency while everyone is square |
 
