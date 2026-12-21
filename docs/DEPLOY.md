@@ -14,12 +14,14 @@ The app reads its Firebase settings from Firebase Hosting when it starts
 2. **Build → Authentication → Get started**, then turn on **Email/Password**.
    (Optional: **Google** too.)
 3. **Build → Firestore Database → Create database.** Pick a location near you
-   (for India, `asia-south1` Mumbai), and **production mode**. Our rules replace the defaults.
+   (in the US, `nam5`; in India, `asia-south1`), and **production mode**. Our rules replace
+   the defaults. Cloud Functions run in `us-central1` (set in functions/src/index.ts), which
+   suits `nam5`.
 4. **Project settings (gear) → General → Your apps → the `</>` (Web) button.** Give it a
    nickname like "PantryPlan web", tick **Also set up Firebase Hosting**, and click
    **Register app**. You can skip the code it shows.
 5. **Upgrade to Blaze** (bottom-left "Spark" badge, or Usage and billing). Then in
-   Google Cloud **Billing → Budgets & alerts**, create a budget of ₹100 (or $1) with emails
+   Google Cloud **Billing → Budgets & alerts**, create a budget of $1 (or ₹100) with emails
    at 50%, 90% and 100%.
 
 ## 2. Deploy from Google Cloud Shell (nothing to install)
@@ -40,6 +42,9 @@ Cloud Shell is a free terminal in your browser, already signed in to your Google
    and Cloud Run for you. It ends with **Hosting URL: https://pantryplan-5f78d.web.app**.
 
 To deploy again later: `cd pantryplan && git pull && npm run deploy`.
+
+Each household's currency starts as ₹ (INR). Change it on the Money page (USD, EUR, GBP)
+before the first bill.
 
 ## Checks after deploying
 - Open the Hosting URL, sign up, create a household.
