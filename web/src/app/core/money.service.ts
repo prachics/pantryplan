@@ -24,14 +24,17 @@ export class MoneyService {
     const q = query(collection(this.firebase.db, 'households', householdId, 'ledger'), orderBy('createdAt', 'desc'), limit(60));
     return onSnapshot(
       q,
-      (snap) =>
+      (snap) => {
+        // An empty first answer from the local cache isn't "no bills": wait for the server.
+        if (snap.empty && snap.metadata.fromCache) return;
         next(
           snap.docs.map((d) => {
             const data = d.data();
             const created = data['createdAt'] as Timestamp | null | undefined;
             return { ...(data as Omit<LedgerEntry, 'id' | 'createdAt'>), id: d.id, createdAt: created ? created.toMillis() : null };
           }),
-        ),
+        );
+      },
       fail,
     );
   }

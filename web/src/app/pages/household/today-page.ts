@@ -15,16 +15,22 @@ import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
 import { Doorstep } from '../../ui/doorstep';
 import { Icon } from '../../ui/icon';
+import { InviteCard } from '../../ui/invite-card';
 
 @Component({
   selector: 'app-today-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Icon, Avatar, Doorstep],
+  imports: [RouterLink, Icon, Avatar, Doorstep, InviteCard],
   template: `
     <main class="mx-auto max-w-5xl px-4 py-6 sm:py-10">
       <p class="eyebrow">{{ dateLabel }}</p>
       <h1 class="font-display text-3xl font-bold sm:text-4xl" data-testid="today-greeting">{{ greeting() }}</h1>
 
+      @if (ctx.household(); as h) {
+        @if (h.memberIds.length === 1) {
+          <div class="mt-6"><app-invite-card [code]="h.inviteCode" [name]="h.name" heading="Step 1: invite your roommates" /></div>
+        }
+      }
       <div class="mt-6 grid gap-4 lg:grid-cols-[1.3fr_1fr]">
         <div class="space-y-4">
           <!-- Tonight -->
@@ -115,6 +121,9 @@ import { Icon } from '../../ui/icon';
           <section class="card p-5" aria-label="Who’s around">
             <h2 class="eyebrow mb-3">Who’s around</h2>
             <app-doorstep [size]="36" [showNames]="true" />
+            @if (ctx.household(); as h) {
+              <a routerLink="../house" class="mt-3 inline-block text-sm text-muted hover:text-ink">Invite code: <b class="font-mono tracking-widest text-ink">{{ h.inviteCode }}</b></a>
+            }
           </section>
           <section class="card p-5" aria-label="Live" data-testid="feed">
             <h2 class="eyebrow flex items-center gap-2">

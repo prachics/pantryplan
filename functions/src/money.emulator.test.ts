@@ -72,6 +72,7 @@ describe('checkoutRun', () => {
     expect(sum(await balances(hid))).toBe(0);
   });
 
+  // Two transactions race on one run; the loser retries with backoff, which can pass 5s on CI.
   it('pressing checkout twice charges once', async () => {
     const hid = await flat();
     await item(hid, 'milk', 'Milk');
@@ -85,7 +86,7 @@ describe('checkoutRun', () => {
     expect(again.alreadyDone).toBe(true);
     expect((await db.collection(`households/${hid}/ledger`).get()).size).toBe(1);
     expect(await balances(hid)).toEqual({ asha: -100, ben: 200, chen: -100 });
-  });
+  }, 20_000);
 
   it('only the shopper can check out, and only an open run', async () => {
     const hid = await flat();

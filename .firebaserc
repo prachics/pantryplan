@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "demo-pantryplan"
+    "default": "demo-pantryplan",
+    "prod": "pantryplan-5f78d"
   }
 }
