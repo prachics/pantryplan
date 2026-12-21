@@ -14,6 +14,23 @@ export interface Household {
   currency?: Currency;
 }
 
+export type FridgeStatus = 'in' | 'used' | 'binned';
+
+export interface FridgeItem {
+  id: string;
+  name: string;
+  quantity: string;
+  category: Category;
+  shelfDays: number;
+  sharers: string[];
+  boughtBy: string;
+  /** Milliseconds; null for a moment while the server stamps it. */
+  boughtAt: number | null;
+  status: FridgeStatus;
+  statusBy: string | null;
+  statusAt: number | null;
+}
+
 export interface LedgerLine {
   id: string;
   name: string;

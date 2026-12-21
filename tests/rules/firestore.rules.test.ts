@@ -264,3 +264,28 @@ describe('money', () => {
     await assertFails(deleteDoc(doc(as('ben'), `households/${H}/ledger/r1`)));
   });
 });
+
+describe('fridge', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `households/${H}/fridge/milk`), {
+        name: 'Milk', quantity: '', category: 'dairy', shelfDays: 7, sharers: [], boughtBy: 'ben', runId: 'r1',
+        boughtAt: Timestamp.now(), status: 'in', statusBy: null, statusAt: null,
+      });
+    });
+  });
+
+  it('roommates can mark food used or binned, in their own name', async () => {
+    const ref = doc(as('asha'), `households/${H}/fridge/milk`);
+    await assertSucceeds(updateDoc(ref, { status: 'used', statusBy: 'asha', statusAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { status: 'in', statusBy: null, statusAt: null }));
+    await assertFails(updateDoc(ref, { status: 'binned', statusBy: 'ben', statusAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { status: 'eaten', statusBy: 'asha', statusAt: serverTimestamp() }));
+  });
+
+  it('nobody can add to the fridge or change what was bought from the app', async () => {
+    await assertFails(setDoc(doc(as('asha'), `households/${H}/fridge/cake`), { name: 'Cake', status: 'in' }));
+    await assertFails(updateDoc(doc(as('asha'), `households/${H}/fridge/milk`), { shelfDays: 70 }));
+    await assertFails(getDocs(collection(as('chen'), `households/${H}/fridge`)));
+  });
+});
