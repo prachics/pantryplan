@@ -1,0 +1,107 @@
+import { type Browser, expect, type Page, test } from '@playwright/test';
+
+// Two roommates, two separate browsers (like two phones), one shared list.
+
+const run = Date.now();
+
+async function signUp(browser: Browser, name: string): Promise<Page> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto('/');
+  await expect(page).toHaveURL(/sign-in/);
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Your name').fill(name);
+  await page.getByLabel('Email').fill(`${name.toLowerCase()}-${run}@example.com`);
+  await page.getByLabel('Password').fill('pantry-pass-123');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page).toHaveURL(/welcome/);
+  return page;
+}
+
+/**
+ * Click a section tab and wait until the page has rendered its data. Angular renders the
+ * DOM a moment before it wires up form bindings, so typing too early can be lost.
+ */
+async function openTab(page: Page, name: 'List' | 'Meals' | 'House'): Promise<void> {
+  await page.getByRole('link', { name }).first().click();
+  const ready = {
+    List: page.getByTestId('list-summary').filter({ hasText: /to buy|Nothing/ }),
+    Meals: page.getByTestId('week-label').filter({ hasText: /\d/ }),
+    House: page.getByTestId('invite-code').filter({ hasText: /\w{6}/ }),
+  }[name];
+  await expect(ready).toBeVisible();
+}
+
+test('roommates share a live grocery list and meal plan', async ({ browser }) => {
+  // Asha starts a household.
+  const asha = await signUp(browser, 'Asha');
+  await asha.getByLabel('Household name').fill('Flat 4B');
+  await asha.getByRole('button', { name: 'Create household' }).click();
+  await expect(asha).toHaveURL(/\/h\/.+\/list/);
+  await expect(asha.getByText('Nothing to buy right now.')).toBeVisible();
+
+  await openTab(asha, 'House');
+  const code = (await asha.getByTestId('invite-code').textContent())?.trim() ?? '';
+  expect(code).toMatch(/^[A-Z2-9]{6}$/);
+
+  // Ben joins with the code (typed in lower case, with a dash).
+  const ben = await signUp(browser, 'Ben');
+  await ben.getByLabel('Invite code').fill(`${code.slice(0, 3).toLowerCase()}-${code.slice(3)}`);
+  await ben.getByRole('button', { name: 'Join household' }).click();
+  await expect(ben).toHaveURL(/\/h\/.+\/list/);
+
+  // Asha sees Ben arrive in the member list without reloading.
+  await expect(asha.getByTestId('member')).toHaveCount(2);
+
+  // Asha adds milk on her laptop...
+  await openTab(asha, 'List');
+  await asha.getByTestId('add-item-name').fill('Oat milk');
+  await asha.getByPlaceholder('Qty').fill('2 L');
+  await asha.getByTestId('add-item').click();
+
+  // ...and it shows up on Ben's phone, filed under Dairy, with who added it.
+  const benMilk = ben.getByTestId('item').filter({ hasText: 'Oat milk' });
+  await expect(benMilk).toBeVisible();
+  await expect(benMilk).toContainText('Asha');
+  await expect(ben.getByRole('region', { name: 'Dairy & eggs' })).toContainText('Oat milk');
+
+  // Ben ticks it off in the shop; Asha sees it move to the basket.
+  await ben.getByRole('button', { name: 'Tick off Oat milk' }).click();
+  await expect(asha.getByTestId('done-item').filter({ hasText: 'Oat milk' })).toContainText('by Ben');
+  await expect(asha.getByText('Nothing to buy right now.')).toBeVisible();
+
+  // Ben plans tonight's dinner and sends its ingredients to the list.
+  await openTab(ben, 'Meals');
+  const today = await ben.evaluate(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  await ben.getByTestId(`slot-${today}-dinner`).click();
+  await ben.getByTestId('meal-title').fill('Chicken curry');
+  await ben.getByTestId('meal-ingredients').fill('500 g chicken thighs\n2 onions\n1 tin coconut milk');
+  await ben.getByTestId('save-meal').click();
+  await expect(ben.getByTestId(`slot-${today}-dinner`)).toContainText('Chicken curry');
+
+  await ben.getByTestId(`slot-${today}-dinner`).click();
+  await ben.getByTestId('meal-to-list').click();
+  await expect(ben.getByText('Added 3 items to the list.')).toBeVisible();
+
+  // Asha sees the dinner on her plan and its ingredients on her list.
+  await openTab(asha, 'Meals');
+  await expect(asha.getByTestId(`slot-${today}-dinner`)).toContainText('Chicken curry');
+  await openTab(asha, 'List');
+  await expect(asha.getByRole('region', { name: 'Meat & fish' })).toContainText('Chicken thighs');
+  await expect(asha.getByTestId('list-summary')).toHaveText(/3 things to buy/);
+
+  // Sending the same meal again doesn't double up.
+  await ben.getByTestId(`slot-${today}-dinner`).click();
+  await ben.getByTestId('meal-to-list').click();
+  await expect(ben.getByText(/Added 0 items to the list\. Already on it:/)).toBeVisible();
+});
+
+test('a wrong invite code gets a clear message', async ({ browser }) => {
+  const chen = await signUp(browser, 'Chen');
+  await chen.getByLabel('Invite code').fill('ZZZZZZ');
+  await chen.getByRole('button', { name: 'Join household' }).click();
+  await expect(chen.getByRole('alert')).toHaveText("That invite code doesn't match a household. Check it with your roommate.");
+});
