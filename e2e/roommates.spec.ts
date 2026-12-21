@@ -44,6 +44,8 @@ test('roommates share a live grocery list and meal plan', async ({ browser }) =>
   await asha.getByLabel('Household name').fill('Flat 4B');
   await asha.getByRole('button', { name: 'Create household' }).click();
   await expect(asha).toHaveURL(/\/h\/.+\/today/);
+  // While she's alone, Today shows the invite code straight away.
+  await expect(asha.getByTestId('invite-code')).toHaveText(/^\s*[A-Z2-9]{6}\s*$/);
 
   await openTab(asha, 'House');
   const code = (await asha.getByTestId('invite-code').textContent())?.trim() ?? '';

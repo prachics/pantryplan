@@ -7,28 +7,19 @@ import { ToastService } from '../../core/toast.service';
 import { HouseholdContext } from '../../core/household-context';
 import { Avatar } from '../../ui/avatar';
 import { Icon } from '../../ui/icon';
+import { InviteCard } from '../../ui/invite-card';
 
 @Component({
   selector: 'app-house-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, RouterLink, Avatar],
+  imports: [Icon, RouterLink, Avatar, InviteCard],
   template: `
     @if (household(); as h) {
       <main class="mx-auto max-w-3xl px-4 py-6 sm:py-10">
         <h1 class="font-display text-3xl font-bold">{{ h.name }}</h1>
         <p class="mt-1 text-muted">{{ h.memberIds.length }} {{ h.memberIds.length === 1 ? 'person' : 'people' }} share this list and meal plan.</p>
 
-        <section class="card mt-6 overflow-hidden">
-          <div class="bg-basil-700 p-6 text-white">
-            <p class="text-sm font-semibold text-white/70">Invite code</p>
-            <p class="mt-1 font-mono text-4xl font-bold tracking-[0.25em]" data-testid="invite-code">{{ h.inviteCode }}</p>
-            <p class="mt-2 text-sm text-white/80">Roommates sign in, choose “Join your roommates” and type this code.</p>
-          </div>
-          <div class="flex flex-wrap gap-2 p-4">
-            <button type="button" class="btn-secondary" (click)="copy(h.inviteCode)"><app-icon name="copy" [size]="18" /> Copy code</button>
-            <button type="button" class="btn-secondary" (click)="share(h.name, h.inviteCode)"><app-icon name="share" [size]="18" /> Share invite</button>
-          </div>
-        </section>
+        <div class="mt-6"><app-invite-card [code]="h.inviteCode" [name]="h.name" /></div>
 
         <a routerLink="../money" class="card mt-4 flex items-center gap-3 p-4 hover:shadow-md" data-testid="money-link">
           <app-icon name="wallet" [size]="22" class="text-basil-600" />
@@ -85,24 +76,6 @@ export class HousePage {
       .map(([uid, m]) => ({ uid, name: m.name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
-
-  protected async copy(code: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(code);
-      this.toast.show('Invite code copied.');
-    } catch {
-      this.toast.error('Couldn’t copy. Select the code and copy it yourself.');
-    }
-  }
-
-  protected async share(name: string, code: string): Promise<void> {
-    const text = `Join "${name}" on PantryPlan so we share one grocery list. Sign in at ${location.origin} and use the invite code ${code}.`;
-    if (navigator.share) {
-      await navigator.share({ title: 'Join our PantryPlan', text }).catch(() => undefined);
-    } else {
-      await this.copy(text);
-    }
-  }
 
   protected async signOut(): Promise<void> {
     await this.auth.signOut();
