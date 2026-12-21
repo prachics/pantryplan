@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { HouseholdContext } from '../core/household-context';
 import { Avatar } from './avatar';
 
@@ -26,8 +26,7 @@ export class Doorstep {
   protected readonly ctx = inject(HouseholdContext);
   readonly size = input(28);
   readonly showNames = input(false);
-  /** uid of whoever is on a shop run right now, if anyone. */
-  readonly shopperId = input<string | null>(null);
+  private readonly shopperId = computed(() => this.ctx.activeRun()?.shopperId ?? null);
 
   protected stateOf(uid: string, online: boolean) {
     if (uid === this.shopperId()) return 'shop' as const;

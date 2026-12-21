@@ -1,10 +1,10 @@
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom, map, timeout } from 'rxjs';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, onSnapshot, query, type Timestamp, where } from 'firebase/firestore';
 import { AuthService } from './auth.service';
 import { FirebaseService } from './firebase';
-import type { Household } from './models';
+import type { ActiveRun, Household } from './models';
 
 const LAST_KEY = 'pantryplan:lastHousehold';
 
@@ -28,7 +28,15 @@ export class HouseholdsService {
       const stop = onSnapshot(
         q,
         (snap) => {
-          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Household);
+          const list = snap.docs.map((d) => {
+            const data = d.data();
+            const run = data['activeRun'] as (Omit<ActiveRun, 'startedAt'> & { startedAt: Timestamp }) | null | undefined;
+            return {
+              ...(data as Omit<Household, 'id' | 'activeRun'>),
+              id: d.id,
+              activeRun: run ? { ...run, startedAt: run.startedAt.toMillis() } : null,
+            } satisfies Household;
+          });
           this.state.set(list.sort((a, b) => a.name.localeCompare(b.name)));
         },
         () => this.state.set([]),

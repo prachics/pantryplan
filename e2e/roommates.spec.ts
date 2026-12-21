@@ -130,3 +130,50 @@ test('a wrong invite code gets a clear message', async ({ browser }) => {
   await chen.getByRole('button', { name: 'Join household' }).click();
   await expect(chen.getByRole('alert')).toHaveText("That invite code doesn't match a household. Check it with your roommate.");
 });
+
+test('one roommate goes shopping and the other adds a last-minute item', async ({ browser }) => {
+  const asha = await signUp(browser, 'Maya');
+  await asha.getByLabel('Household name').fill('Flat 9');
+  await asha.getByRole('button', { name: 'Create household' }).click();
+  await expect(asha).toHaveURL(/\/h\/.+\/today/);
+  await openTab(asha, 'House');
+  const code = (await asha.getByTestId('invite-code').textContent())?.trim() ?? '';
+  const ben = await signUp(browser, 'Ravi');
+  await ben.getByLabel('Invite code').fill(code);
+  await ben.getByRole('button', { name: 'Join household' }).click();
+  await expect(ben).toHaveURL(/\/h\/.+\/today/);
+
+  await openTab(asha, 'List');
+  await asha.getByTestId('add-item-name').fill('Bread');
+  await asha.getByTestId('add-item').click();
+
+  // Ben heads out.
+  await ben.getByRole('link', { name: /^Shop/ }).filter({ visible: true }).first().click();
+  await expect(ben).toHaveURL(/\/shop$/);
+  await ben.getByTestId('start-run').click();
+  await expect(ben.getByTestId('finish-shop')).toBeVisible();
+
+  // Asha sees he's at the shop, and can't start a second run.
+  await expect(asha.getByTestId('run-banner')).toContainText('Ravi is at the shop.');
+  await asha.getByTestId('add-item-name').fill('Lemons');
+  await asha.getByTestId('add-item').click();
+
+  // The late item shows up on Ben's phone, flagged.
+  const lemons = ben.getByTestId('shop-item').filter({ hasText: 'Lemons' });
+  await expect(lemons.getByTestId('late-tag')).toHaveText('Just added');
+  await expect(ben.getByTestId('shop-item').filter({ hasText: 'Bread' }).getByTestId('late-tag')).toHaveCount(0);
+
+  await asha.getByTestId('run-banner').click();
+  await expect(asha.getByTestId('watching-note')).toBeVisible();
+  await expect(asha.getByTestId('shop-who')).toContainText('Ravi is shopping');
+
+  // Ben ticks both, Asha watches the progress, then he's done and the banner goes.
+  await ben.getByRole('button', { name: 'Tick off Bread' }).click();
+  await ben.getByRole('button', { name: 'Tick off Lemons' }).click();
+  await expect(asha.getByTestId('shop-progress')).toHaveText('2 of 2 in the basket');
+  await ben.getByTestId('finish-shop').click();
+  await expect(ben).toHaveURL(/\/today$/);
+  await expect(asha.getByTestId('start-run')).toBeVisible();
+  await asha.getByRole('link', { name: 'Leave shop mode' }).click();
+  await expect(asha.getByTestId('run-banner')).toHaveCount(0);
+});

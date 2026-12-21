@@ -5,6 +5,7 @@ import { onCall } from 'firebase-functions/v2/https';
 import * as households from './households.js';
 import { callerFrom } from './lib/caller.js';
 import * as meals from './meals.js';
+import * as runs from './runs.js';
 
 initializeApp();
 const db = getFirestore();
@@ -17,3 +18,5 @@ export const createHousehold = onCall((req) => households.createHousehold(db, ca
 export const joinHousehold = onCall((req) => households.joinHousehold(db, callerFrom(req.auth), req.data));
 export const leaveHousehold = onCall((req) => households.leaveHousehold(db, callerFrom(req.auth), req.data));
 export const addMealToList = onCall((req) => meals.addMealToList(db, callerFrom(req.auth), req.data));
+export const startRun = onCall((req) => runs.startRun(db, callerFrom(req.auth), req.data));
+export const cancelRun = onCall((req) => runs.cancelRun(db, callerFrom(req.auth), req.data));

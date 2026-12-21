@@ -38,7 +38,9 @@ interface Tab {
               <a [routerLink]="tab.path" routerLinkActive="!bg-card !text-ink shadow-[0_0_0_1px_var(--color-line)]"
                 class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-muted transition hover:bg-card hover:text-ink">
                 <app-icon [name]="tab.icon" [size]="19" /> {{ tab.label }}
-                @if (tab.path === 'shop') { <span class="ml-auto rounded-full bg-tomato-500 px-2 py-0.5 text-[10px] font-bold text-white uppercase">Go</span> }
+                @if (tab.path === 'shop') {
+                  <span class="ml-auto rounded-full bg-tomato-500 px-2 py-0.5 text-[10px] font-bold text-white uppercase">{{ ctx.activeRun() ? 'Live' : 'Go' }}</span>
+                }
               </a>
             }
           </nav>
@@ -57,6 +59,16 @@ interface Tab {
             </div>
           </header>
 
+          @if (ctx.activeRun(); as run) {
+            <a routerLink="shop" class="flex items-center gap-3 bg-tomato-500 px-4 py-2.5 text-sm text-white" data-testid="run-banner">
+              <span class="relative flex size-2.5"><span class="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-70"></span><span class="relative inline-flex size-2.5 rounded-full bg-white"></span></span>
+              <span class="min-w-0 flex-1 truncate">
+                @if (ctx.iAmShopping()) { <b>You're at the shop.</b> Tap to get back to the list. }
+                @else { <b>{{ ctx.realName(run.shopperId, run.shopperName).split(' ')[0] }} is at the shop.</b> Add anything now and they'll see it. }
+              </span>
+              <span class="shrink-0 font-semibold">{{ ctx.iAmShopping() ? 'Back' : 'Watch' }} →</span>
+            </a>
+          }
           @if (ctx.household()) {
             <router-outlet />
           } @else if (missing()) {

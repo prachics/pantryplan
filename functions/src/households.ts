@@ -12,6 +12,7 @@ interface HouseholdDoc {
   memberIds: string[];
   members: Record<string, { name: string }>;
   inviteCode: string;
+  activeRun?: { id: string; shopperId: string } | null;
 }
 
 export async function createHousehold(
@@ -111,6 +112,8 @@ export async function leaveHousehold(
       [`members.${caller.uid}`]: FieldValue.delete(),
       // Hand the household to whoever joined next, so it always has an owner.
       ...(household.ownerId === caller.uid ? { ownerId: remaining[0] } : {}),
+      // If they were mid-shop, free the lock so someone else can go.
+      ...(household.activeRun?.shopperId === caller.uid ? { activeRun: null } : {}),
     });
     return null;
   });

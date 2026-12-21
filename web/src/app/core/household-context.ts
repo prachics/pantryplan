@@ -33,6 +33,13 @@ export class HouseholdContext {
   private readonly beats = signal<Presence[]>([]);
   private readonly section = signal('today');
 
+  /** The shop run in progress, if anyone is at the shop. */
+  readonly activeRun = computed(() => this.household()?.activeRun ?? null);
+  readonly iAmShopping = computed(() => {
+    const run = this.activeRun();
+    return Boolean(run && run.shopperId === this.auth.user()?.uid);
+  });
+
   readonly roommates = computed<Roommate[]>(() => {
     const h = this.household();
     if (!h) return [];
