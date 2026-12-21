@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CURRENCIES, type Currency, settleUp, type Transfer } from '@shared/money';
+import { CURRENCIES, type Currency, parseAmount, settleUp, type Transfer } from '@shared/money';
 import { AuthService } from '../../core/auth.service';
 import { friendlyError } from '../../core/errors';
 import { HouseholdContext } from '../../core/household-context';
@@ -8,20 +8,24 @@ import type { LedgerEntry } from '../../core/models';
 import { MoneyService, newPaymentKey } from '../../core/money.service';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
+import { ExpenseSheet } from '../../ui/expense-sheet';
 import { Icon } from '../../ui/icon';
 
 /** Balances, the fewest payments to settle up, and the receipt history. */
 @Component({
   selector: 'app-money-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Avatar, Icon, FormsModule],
+  imports: [Avatar, Icon, FormsModule, ExpenseSheet],
   styles: `
     .stamp { animation: stamp 420ms cubic-bezier(.2,.9,.3,1.4) both; }
   `,
   template: `
     <main class="mx-auto max-w-5xl px-4 py-6 sm:py-10">
       <p class="eyebrow">{{ ctx.household()?.name }}</p>
-      <h1 class="font-display text-3xl font-bold sm:text-4xl">House money</h1>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="font-display text-3xl font-bold sm:text-4xl">House money</h1>
+        <button type="button" class="btn-primary" (click)="adding.set(true)" data-testid="add-expense"><app-icon name="plus" [size]="18" /> Add expense</button>
+      </div>
       <p class="mt-1 text-muted" data-testid="my-balance">
         @if (ctx.myBalance() > 0) { The house owes you <b class="money text-basil-700">{{ ctx.money(ctx.myBalance()) }}</b>. }
         @else if (ctx.myBalance() < 0) { You owe the house <b class="money text-tomato-600">{{ ctx.money(-ctx.myBalance()) }}</b>. }
@@ -62,9 +66,23 @@ import { Icon } from '../../ui/icon';
                   <span class="leader"></span>
                   <span class="money font-semibold">{{ ctx.money(t.cents) }}</span>
                   @if (canRecord(t)) {
-                    <button type="button" class="btn-secondary ml-2 h-9 px-3 text-sm" (click)="record(t)" [disabled]="busy()" data-testid="record-payment">Paid</button>
+                    <button type="button" class="btn-secondary ml-2 h-9 px-3 text-sm" (click)="record(t, t.cents)" [disabled]="busy()" data-testid="record-payment">Paid</button>
+                    <button type="button" class="btn-ghost h-9 px-2 text-xs" (click)="openPart(t)" [attr.aria-expanded]="partFor() === t.from + t.to"
+                      [attr.aria-label]="'Record part of ' + ctx.money(t.cents)" data-testid="record-part">Part</button>
                   }
                 </li>
+                @if (partFor() === t.from + t.to) {
+                  <li class="flex flex-wrap items-center gap-2 pb-3" data-testid="part-form">
+                    <span class="text-sm text-muted">Amount paid</span>
+                    <span class="flex w-32 items-center rounded-xl border border-line bg-card px-2">
+                      <span class="text-sm text-muted">{{ symbol() }}</span>
+                      <input class="money h-10 w-full bg-transparent px-1 text-right outline-none" inputmode="decimal" [ngModel]="partText()"
+                        (ngModelChange)="partText.set($event)" aria-label="Amount paid" data-testid="part-amount" />
+                    </span>
+                    <button type="button" class="btn-primary h-10 px-3 text-sm" (click)="recordPart(t)" [disabled]="busy()" data-testid="part-save">Record</button>
+                    @if (partError()) { <p class="w-full text-sm text-tomato-600" role="alert">{{ partError() }}</p> }
+                  </li>
+                }
               }
             </ul>
             @if (stamped()) {
@@ -90,7 +108,7 @@ import { Icon } from '../../ui/icon';
             <div class="card p-8 text-center">
               <app-icon name="wallet" [size]="32" class="mx-auto text-basil-600" />
               <p class="mt-3 font-display text-xl font-bold">No bills yet</p>
-              <p class="mx-auto mt-1 max-w-xs text-sm text-muted">When someone finishes a shop run and types the total, the split lands here.</p>
+              <p class="mx-auto mt-1 max-w-xs text-sm text-muted">Finish a shop run, or add rent, bills and takeout with Add expense. The split lands here.</p>
             </div>
           }
           <ul class="space-y-3">
@@ -101,7 +119,7 @@ import { Icon } from '../../ui/icon';
                   <span class="money font-bold" [class.line-through]="reversed().has(e.id)">{{ ctx.money(e.totalCents) }}</span>
                 </div>
                 <p class="text-xs text-muted">{{ when(e) }}@if (reversed().has(e.id)) { · undone }</p>
-                @if (e.kind === 'bill' && e.owed) {
+                @if ((e.kind === 'bill' || e.kind === 'expense') && e.owed) {
                   <div class="mt-2 flex flex-wrap gap-1.5">
                     @for (uid of keys(e.owed); track uid) {
                       <span class="inline-flex items-center gap-1 rounded-full bg-paper py-0.5 pr-2 pl-0.5 text-xs">
@@ -132,6 +150,8 @@ import { Icon } from '../../ui/icon';
         </section>
       </div>
     </main>
+
+    @if (adding()) { <app-expense-sheet [householdId]="householdId()" (closed)="adding.set(false)" /> }
   `,
 })
 export class MoneyPage {
@@ -147,6 +167,11 @@ export class MoneyPage {
   protected readonly busy = signal(false);
   protected readonly stamped = signal(false);
   protected readonly open = signal<string | null>(null);
+  protected readonly adding = signal(false);
+  protected readonly partFor = signal<string | null>(null);
+  protected readonly partText = signal('');
+  protected readonly partError = signal<string | null>(null);
+  protected readonly symbol = computed(() => ({ INR: '₹', USD: '$', EUR: '€', GBP: '£' })[this.ctx.currency()]);
   protected readonly transfers = computed(() => settleUp(this.ctx.balances()));
   protected readonly reversed = computed(() => new Set(this.entries().filter((e) => e.reverses).map((e) => e.reverses as string)));
   protected readonly squarePercent = computed(() => {
@@ -189,6 +214,7 @@ export class MoneyPage {
 
   protected title(e: LedgerEntry): string {
     if (e.kind === 'bill') return `${this.ctx.short(e.paidBy)} paid for a shop`;
+    if (e.kind === 'expense') return `${this.ctx.short(e.paidBy)} paid for ${e.title ?? 'something'}`;
     if (e.kind === 'settlement') return `${this.ctx.short(e.from)} paid ${this.ctx.short(e.to)}`;
     return 'Undo of an earlier entry';
   }
@@ -209,15 +235,32 @@ export class MoneyPage {
     return [e.createdBy, e.paidBy, e.from, e.to].includes(me);
   }
 
-  protected async record(t: Transfer): Promise<void> {
+  protected openPart(t: Transfer): void {
+    const id = t.from + t.to;
+    this.partError.set(null);
+    this.partText.set('');
+    this.partFor.set(this.partFor() === id ? null : id);
+  }
+
+  protected async recordPart(t: Transfer): Promise<void> {
+    const cents = parseAmount(this.partText());
+    if (!cents) return this.partError.set('Type how much was paid, like 20 or 12.50.');
+    if (cents > t.cents) return this.partError.set(`That's more than the ${this.ctx.money(t.cents)} owed. Use Paid for the full amount.`);
+    this.partError.set(null);
+    if (await this.record(t, cents)) this.partFor.set(null);
+  }
+
+  protected async record(t: Transfer, cents: number): Promise<boolean> {
     this.busy.set(true);
     try {
-      await this.moneyService.settle(this.householdId(), t.from, t.to, t.cents, newPaymentKey());
+      await this.moneyService.settle(this.householdId(), t.from, t.to, cents, newPaymentKey());
       navigator.vibrate?.([10, 30, 10]);
       this.stamped.set(true);
       setTimeout(() => this.stamped.set(false), 1600);
+      return true;
     } catch (e) {
       this.toast.error(friendlyError(e));
+      return false;
     } finally {
       this.busy.set(false);
     }

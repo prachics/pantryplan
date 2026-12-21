@@ -91,6 +91,42 @@ export function splitBill(totalCents: number, lines: BillLine[], seed = 0): Spli
   return { lines: out, owed };
 }
 
+export type ExpenseSplit =
+  | { mode: 'equal'; members: string[] }
+  | { mode: 'exact'; shares: Record<string, number> };
+
+/**
+ * Who owes what for an expense that isn't a shop run (rent, a bill, takeout).
+ * "equal": split between the people ticked, leftover cents rotated by `seed`.
+ * "exact": everyone's amount typed in, and they must add up to the total.
+ */
+export function splitExpense(totalCents: number, split: ExpenseSplit, seed = 0, currency: Currency = DEFAULT_CURRENCY): Record<string, number> {
+  if (!Number.isInteger(totalCents) || totalCents < 1 || totalCents > MAX_BILL_CENTS) {
+    throw new Error('The amount must be more than zero.');
+  }
+  if (split.mode === 'equal') {
+    const members = [...new Set(split.members)];
+    if (members.length === 0) throw new Error('Pick at least one person to split it with.');
+    const parts = allocate(totalCents, members.length, seed);
+    return Object.fromEntries(members.map((uid, i) => [uid, parts[i] ?? 0]));
+  }
+  const owed: Record<string, number> = {};
+  for (const [uid, cents] of Object.entries(split.shares)) {
+    if (!Number.isInteger(cents) || cents < 0) throw new Error('Each amount must be zero or more.');
+    if (cents > 0) owed[uid] = cents;
+  }
+  const sum = Object.values(owed).reduce((a, b) => a + b, 0);
+  if (sum !== totalCents) {
+    const gap = totalCents - sum;
+    throw new Error(
+      gap > 0
+        ? `The amounts add up to ${formatMoney(gap, currency)} less than the total. Give someone the rest.`
+        : `The amounts add up to ${formatMoney(-gap, currency)} more than the total. Take some off.`,
+    );
+  }
+  return owed;
+}
+
 /** Balance changes for a bill: the payer is owed the total, everyone owes their share. */
 export function billDeltas(paidBy: string, totalCents: number, owed: Record<string, number>): Record<string, number> {
   const deltas: Record<string, number> = { [paidBy]: totalCents };

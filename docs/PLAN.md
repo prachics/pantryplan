@@ -17,7 +17,8 @@ Design and the panel that chose it: docs/DESIGN-v2.md
 - [x] 9. Checkout: split to the cent, append-only ledger, balances, settle-up, reversals
 - [x] 10. Fridge fed by checkout, expiry, "use it up"
 - [x] 11. Eating in? RSVP, fair cook rota, activity feed, README and demo clip
+- [x] 12. Deploy: production config from Hosting, `npm run deploy`, Cloud Shell guide
+- [x] 13. Splitwise-style expenses: rent, bills and takeout (equal or exact split), partial payments
 
 ## Later
-- [ ] Deploy to a real Firebase project (needs the Blaze plan)
 - [ ] Web push notifications, dark mode, monthly "House Wrapped" recap

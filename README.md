@@ -24,7 +24,8 @@ that tells you what to eat first.
 3. **Shop run.** “I’m at the shop” tells everyone (a live banner and a cart on your avatar).
    Anything they add while you’re out shows up on your phone as “Just added”.
 4. **Checkout.** Type the receipt total, optionally price the personal things, and a Cloud
-   Function splits it into a running balance. Settle up in the fewest payments.
+   Function splits it into a running balance. Rent, bills and takeout go in with Add expense
+   (split equally or by exact amounts). Settle up in the fewest payments, in full or in part.
 5. **Fridge.** Bought food arrives with a rough shelf life. “Use it up” suggests meals you’ve
    cooked before that use what’s about to go off, and a monthly score shows eaten vs binned.
 
@@ -90,7 +91,7 @@ people, and share the invite code to see live sync.
 ## Tests
 ```bash
 npm test           # web unit tests + Cloud Functions + security rules (on the emulators)
-npm run e2e        # two roommates in two browsers: list, plan, shop run, split, settle, fridge
+npm run e2e        # roommates in separate browsers: list, plan, shop run, split, expenses, settle, fridge
 npm run lint && npm run typecheck && npm run build
 ```
 

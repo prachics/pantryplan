@@ -1,7 +1,7 @@
 import { type DocumentReference, FieldValue, type Transaction, type WriteBatch } from 'firebase-admin/firestore';
 import type { Caller } from './caller.js';
 
-export type ActivityKind = 'joined' | 'left' | 'run-started' | 'run-stopped' | 'checkout' | 'payment' | 'undo' | 'meal-to-list';
+export type ActivityKind = 'joined' | 'left' | 'run-started' | 'run-stopped' | 'checkout' | 'payment' | 'expense' | 'undo' | 'meal-to-list';
 
 /**
  * Add a line to the house's live feed ("Ben started a shop run"). Written by Cloud Functions in

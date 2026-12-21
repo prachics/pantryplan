@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import type { Currency } from '@shared/money';
+import type { Currency, ExpenseSplit } from '@shared/money';
 import { collection, doc, limit, onSnapshot, orderBy, query, type Timestamp } from 'firebase/firestore';
 import { FirebaseService } from './firebase';
 import type { LedgerEntry } from './models';
@@ -44,6 +44,14 @@ export class MoneyService {
       { householdId: string; runId: string; totalCents: number; prices: Record<string, number> },
       { entryId: string; owed: Record<string, number>; alreadyDone: boolean }
     >('checkoutRun', { householdId, runId, totalCents, prices });
+  }
+
+  /** Rent, bills, takeout. `key` makes a double tap add one expense. */
+  addExpense(householdId: string, expense: { title: string; totalCents: number; paidBy: string; split: ExpenseSplit; key: string }) {
+    return this.firebase.call<
+      { householdId: string; title: string; totalCents: number; paidBy: string; split: ExpenseSplit; key: string },
+      { entryId: string; owed: Record<string, number>; alreadyDone: boolean }
+    >('addExpense', { householdId, ...expense });
   }
 
   /** `key` makes a double tap record one payment. Make it once per "Record" press. */

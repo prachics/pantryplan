@@ -1,4 +1,4 @@
-import { allocate, billDeltas, formatMoney, parseAmount, settleUp, splitBill } from './money.js';
+import { allocate, billDeltas, formatMoney, parseAmount, settleUp, splitBill, splitExpense } from './money.js';
 
 /** Tiny seeded random, so the property loop is the same every run. */
 function rng(seed: number) {
@@ -124,5 +124,37 @@ describe('parseAmount and formatMoney', () => {
   it('formats rupees the Indian way', () => {
     expect(formatMoney(12_345_600, 'INR')).toBe('₹1,23,456');
     expect(formatMoney(1205, 'USD')).toBe('$12.05');
+  });
+});
+
+describe('splitExpense', () => {
+  it('splits equally between the people picked, to the cent', () => {
+    expect(splitExpense(1000, { mode: 'equal', members: ['a', 'b', 'c'] })).toEqual({ a: 334, b: 333, c: 333 });
+    expect(splitExpense(1000, { mode: 'equal', members: ['a', 'b'] })).toEqual({ a: 500, b: 500 });
+  });
+
+  it('rotates the extra cent with the seed and ignores a person picked twice', () => {
+    const owed = splitExpense(1000, { mode: 'equal', members: ['a', 'b', 'c', 'a'] }, 1);
+    expect(Object.values(owed).reduce((x, y) => x + y, 0)).toBe(1000);
+    expect(owed['a']).toBe(333);
+  });
+
+  it('takes exact amounts that add up, dropping zeros', () => {
+    expect(splitExpense(120_000, { mode: 'exact', shares: { a: 60_000, b: 40_000, c: 20_000, d: 0 } })).toEqual({ a: 60_000, b: 40_000, c: 20_000 });
+  });
+
+  it('says how far exact amounts are off, in money', () => {
+    expect(() => splitExpense(10_000, { mode: 'exact', shares: { a: 5000, b: 4000 } }, 0, 'USD')).toThrow(
+      'The amounts add up to $10 less than the total. Give someone the rest.',
+    );
+    expect(() => splitExpense(10_000, { mode: 'exact', shares: { a: 5000, b: 5050 } }, 0, 'USD')).toThrow(
+      'The amounts add up to $0.50 more than the total. Take some off.',
+    );
+  });
+
+  it('refuses empty splits and bad totals', () => {
+    expect(() => splitExpense(1000, { mode: 'equal', members: [] })).toThrow('Pick at least one person to split it with.');
+    expect(() => splitExpense(0, { mode: 'equal', members: ['a'] })).toThrow('The amount must be more than zero.');
+    expect(() => splitExpense(1000, { mode: 'exact', shares: { a: -1, b: 1001 } })).toThrow('Each amount must be zero or more.');
   });
 });
